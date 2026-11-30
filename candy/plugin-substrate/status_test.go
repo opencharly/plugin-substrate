@@ -350,6 +350,7 @@ func TestFormatLiveMounts(t *testing.T) {
 		{"empty", nil, []string{}},
 		{"named volume", []enginekit.MountInfo{{Type: "volume", Name: "charly-immich-import", Source: "/v/charly-immich-import/_data", Destination: "/home/user/.immich/import"}}, []string{"charly-immich-import: /v/charly-immich-import/_data -> /home/user/.immich/import"}},
 		{"plain bind", []enginekit.MountInfo{{Type: "bind", Name: "", Source: "/home/user/charly", Destination: "/workspace"}}, []string{"bind: /home/user/charly -> /workspace"}},
+		{"shared named volume", []enginekit.MountInfo{{Type: "volume", Name: "charly-shared-immich-cache", Source: "/v/charly-shared-immich-cache/_data", Destination: "/models"}}, []string{"charly-shared-immich-cache: /v/charly-shared-immich-cache/_data -> /models (shared)"}},
 		{"encrypted FUSE bind", []enginekit.MountInfo{{Type: "bind", Name: "", Source: "/home/user/.local/share/charly/encrypted/charly-immich-library/plain", Destination: "/home/user/.immich/library"}}, []string{"bind: /home/user/.local/share/charly/encrypted/charly-immich-library/plain -> /home/user/.immich/library (enc)"}},
 	}
 	for _, tc := range cases {
