@@ -273,7 +273,7 @@ func formatLiveMounts(mounts []enginekit.MountInfo) []string {
 		if isEncryptedPlainPath(m.Source) {
 			display += " (enc)"
 		}
-		if m.Name != "" && strings.HasPrefix(m.Name, deploykit.SharedVolumeMarker) {
+		if deploykit.IsSharedVolumeName(m.Name) {
 			display += " (shared)"
 		}
 		out = append(out, display)
