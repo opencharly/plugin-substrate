@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/opencharly/sdk/deploykit"
 	"github.com/opencharly/sdk/enginekit"
 	"github.com/opencharly/sdk/kit"
 	"github.com/opencharly/spec/spec"
@@ -271,6 +272,9 @@ func formatLiveMounts(mounts []enginekit.MountInfo) []string {
 		display := fmt.Sprintf("%s: %s -> %s", name, m.Source, m.Destination)
 		if isEncryptedPlainPath(m.Source) {
 			display += " (enc)"
+		}
+		if deploykit.IsSharedVolumeName(m.Name) {
+			display += " (shared)"
 		}
 		out = append(out, display)
 	}
