@@ -26,37 +26,27 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/opencharly/sdk"
 	"github.com/opencharly/sdk/deploykit"
 	"github.com/opencharly/sdk/kit"
+	"github.com/opencharly/sdk/loaderkit"
 	"github.com/opencharly/spec/spec"
-	"gopkg.in/yaml.v3"
 )
 
-// loadDeployConfig reads the per-host deploy overlay (~/.config/charly/charly.yml) DIRECTLY — a
-// lightweight yaml.Unmarshal into the DeployConfig, NOT the full LoadUnified project walk. The
-// per-host config is a small file (deploy entries + cache + ledger + system) with no imports, so
-// the full loader is pure overhead: measured at ~197MB of allocation per load (the GC pressure
-// that dominated `charly status`). The direct read is placement-invariant — the file is on the
-// same host, readable by any process — and skips only the schema gate (the per-host config is
-// already at the HEAD schema). Returns (nil, nil) on an absent/empty overlay, matching
-// deploykit.LoadDeployConfig's own contract.
-func loadDeployConfig(ctx context.Context) (*deploykit.DeployConfig, error) {
-	path, err := spec.DefaultDeployConfigPath()
-	if err != nil {
-		return nil, nil
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+// loadDeployConfig reads the per-host local document through the ONE plugin-side reader every
+// deploy plugin uses, loaderkit.LoadHostDeployConfigViaExecutor, over the reverse-channel executor
+// the status fan-out (and reap-orphans) runs with. The local document keeps its deployments as
+// top-level nodes, so a bare yaml.Unmarshal into DeployConfig (the former reader, which expected a
+// `deploy:` map) silently read NO deployments and every status row went unenriched. ex is the
+// caller's executor; nil takes the one on ctx (the status fan-out's reverse channel).
+func loadDeployConfig(ctx context.Context, ex *sdk.Executor) (*deploykit.DeployConfig, error) {
+	if ex == nil {
+		var err error
+		if ex, err = sdk.ExecutorForInvoke(ctx, 0); err != nil {
+			return nil, fmt.Errorf("reach host reverse channel: %w", err)
 		}
-		return nil, err
 	}
-	var dc deploykit.DeployConfig
-	if err := yaml.Unmarshal(data, &dc); err != nil {
-		return nil, err
-	}
-	return &dc, nil
+	return loaderkit.LoadHostDeployConfigViaExecutor(ctx, ex)
 }
 
 // runStatusFanout is the sdk.OpStatusCollectAll entry point (plugin.go): req.Single selects the
@@ -111,7 +101,7 @@ type flatCollectOpts struct {
 // NewCollector exactly (a missing/invalid charly.yml is normal on a fresh host).
 func newFlatCollector(ctx context.Context, rt *kit.ResolvedRuntime) *flatCollector {
 	c := &flatCollector{rt: rt}
-	if dc, err := loadDeployConfig(ctx); err == nil {
+	if dc, err := loadDeployConfig(ctx, nil); err == nil {
 		c.deploy = dc
 	}
 	if qdir, err := deploykit.QuadletDir(); err == nil {

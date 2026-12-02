@@ -66,7 +66,7 @@ func runReapOrphans(ctx context.Context, exec *sdk.Executor) error {
 	// this audit closes: reap-orphans exists specifically to clean up orphaned EPHEMERAL
 	// deploys (item 1's own subject), so a silently-empty read here would make `charly
 	// reap-orphans` find nothing to reap on EVERY invocation, out-of-process.
-	dc, err := loadDeployConfig(ctx)
+	dc, err := loadDeployConfig(ctx, exec)
 	if err != nil {
 		return fmt.Errorf("loading charly.yml: %w", err)
 	}
