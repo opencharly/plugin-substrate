@@ -58,16 +58,16 @@ func TestFlatCollector_LookupDeploy_KeyShapes(t *testing.T) {
 	c := &flatCollector{
 		deploy: &deploykit.DeployConfig{
 			Deploy: map[string]spec.DeployNode{
-				"selkies-desktop":      {Port: []string{"3000:3000"}},
-				"selkies-desktop/work": {Port: []string{"3001:3000"}, Tunnel: &spec.TunnelYAML{Provider: "tailscale", Private: spec.PortScope{All: true}}},
-				"weird-joined-name":    {Port: []string{"7777:7777"}},
+				"selkies-desktop":      {Publication: map[string]spec.PublicationRecord{"web": {Address: "127.0.0.1", Port: 3000, Mode: "pinned"}}},
+				"selkies-desktop/work": {Publication: map[string]spec.PublicationRecord{"web": {Address: "127.0.0.1", Port: 3001, Mode: "pinned"}}, Tunnel: &spec.TunnelYAML{Provider: "tailscale", Private: spec.PortScope{All: true}}},
+				"weird-joined-name":    {Publication: map[string]spec.PublicationRecord{"web": {Address: "127.0.0.1", Port: 7777, Mode: "pinned"}}},
 			},
 		},
 	}
 	// Base image, no instance — direct hit.
 	dn, ok := c.lookupDeploy("selkies-desktop", "", "charly-selkies-desktop")
-	if !ok || len(dn.Port) == 0 {
-		t.Errorf("base lookup failed: ok=%v ports=%v", ok, dn.Port)
+	if !ok || len(dn.Publication) == 0 {
+		t.Errorf("base lookup failed: ok=%v publication=%v", ok, dn.Publication)
 	}
 	// Image + instance — deployKey form.
 	dn, ok = c.lookupDeploy("selkies-desktop", "work", "charly-selkies-desktop-work")
@@ -76,7 +76,7 @@ func TestFlatCollector_LookupDeploy_KeyShapes(t *testing.T) {
 	}
 	// Joined-name fallback.
 	dn, ok = c.lookupDeploy("", "", "charly-weird-joined-name")
-	if !ok || len(dn.Port) == 0 {
+	if !ok || len(dn.Publication) == 0 {
 		t.Errorf("joined-name lookup failed: ok=%v", ok)
 	}
 }
@@ -113,13 +113,14 @@ func TestEnrichVmRow(t *testing.T) {
 			deploy: &deploykit.DeployConfig{
 				Deploy: map[string]spec.DeployNode{
 					"cachyos-gpu": {
-						Descent: vmDescent(),
-						From:    "cachyos-gpu",
-						VmState: &spec.VmDeployState{SSHPort: 12228, SSHUser: "cachy", Backend: "libvirt"},
+						Descent:     vmDescent(),
+						From:        "cachyos-gpu",
+						VmState:     &spec.VmDeployState{SSHUser: "cachy", Backend: "libvirt"},
+						Publication: map[string]spec.PublicationRecord{"ssh": {Address: "127.0.0.1", Port: 12228, Mode: "derived"}},
 					},
 				},
 			},
-			wantPorts: []spec.PortMapping{{HostPort: 12228, CtrPort: 22, Proto: "tcp"}},
+			wantPorts: []spec.PortMapping{{HostIP: "127.0.0.1", HostPort: 12228, CtrPort: 22, Proto: "tcp"}},
 		},
 		{
 			name: "bed whose deploy key differs from vm entity is matched",
@@ -128,13 +129,14 @@ func TestEnrichVmRow(t *testing.T) {
 				Deploy: map[string]spec.DeployNode{
 					// deploy KEY (check-k3s-vm) != vm entity (k3s-vm).
 					"check-k3s-vm": {
-						Descent: vmDescent(),
-						From:    "k3s-vm",
-						VmState: &spec.VmDeployState{SSHPort: 2225, SSHUser: "arch"},
+						Descent:     vmDescent(),
+						From:        "k3s-vm",
+						VmState:     &spec.VmDeployState{SSHUser: "arch"},
+						Publication: map[string]spec.PublicationRecord{"ssh": {Address: "127.0.0.1", Port: 2225, Mode: "derived"}},
 					},
 				},
 			},
-			wantPorts: []spec.PortMapping{{HostPort: 2225, CtrPort: 22, Proto: "tcp"}},
+			wantPorts: []spec.PortMapping{{HostIP: "127.0.0.1", HostPort: 2225, CtrPort: 22, Proto: "tcp"}},
 		},
 		{
 			name: "network filled from deploy entry with no vm_state",
@@ -165,5 +167,27 @@ func TestEnrichVmRow(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// publicationRows renders the realized publications (D-PUB-3): endpoints sharing a guest port share
+// one row (D-VAL-13), the protocol is the endpoint's transport (tcp by default), an endpoint the
+// deployment does not publish has no row, and rows sort by host port.
+func TestPublicationRows(t *testing.T) {
+	eps := map[string]spec.Endpoint{
+		"ui": {Port: 8080}, "api": {Port: 8080}, "rtp": {Port: 47998, Transport: "udp"}, "metrics": {Port: 9100},
+	}
+	recs := map[string]spec.PublicationRecord{
+		"ui":  {Address: "127.0.0.1", Port: 41235, Mode: "derived"},
+		"api": {Address: "127.0.0.1", Port: 41235, Mode: "derived"},
+		"rtp": {Address: "0.0.0.0", Port: 40001, Mode: "pinned"},
+	}
+	got := publicationRows(eps, recs)
+	want := []spec.PortMapping{
+		{HostIP: "0.0.0.0", HostPort: 40001, CtrPort: 47998, Proto: "udp"},
+		{HostIP: "127.0.0.1", HostPort: 41235, CtrPort: 8080, Proto: "tcp"},
+	}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("publicationRows = %+v, want %+v", got, want)
 	}
 }

@@ -250,12 +250,26 @@ func (c *flatCollector) enrichOne(cs *spec.DeploymentStatus, bin string) {
 	// charly.yml enrichment — preferred for tunnel; only fills ports when
 	// runtime didn't. Volume fallback only fires when live mounts are
 	// unavailable (stopped container).
+	// The image's labels, read once and only when a fallback needs them: its endpoints give a
+	// publication's guest side, and stand in for a row with no live or realized ports.
+	var meta *spec.BoxMetadata
+	imageMeta := func() *spec.BoxMetadata {
+		if meta == nil && cs.Image != "" {
+			if ref, _ := kit.ResolveNewestLocalCalVer(bin, cs.Image); ref != "" {
+				meta, _ = kit.ExtractMetadata(bin, ref)
+			}
+		}
+		return meta
+	}
 	if dn, ok := c.lookupDeploy(cs.Image, cs.Instance, cs.Container); ok {
 		if cs.Tunnel == "" && dn.Tunnel != nil {
 			cs.Tunnel = formatTunnelSummary(dn.Tunnel)
 		}
-		if len(cs.Ports) == 0 {
-			cs.Ports = parsePortStrings(dn.Port)
+		// The deployment's realized publications (D-PUB-3), when the runtime reported none.
+		if len(cs.Ports) == 0 && len(dn.Publication) > 0 {
+			if m := imageMeta(); m != nil {
+				cs.Ports = publicationRows(m.Endpoint, dn.Publication)
+			}
 		}
 		if cs.Network == "" {
 			cs.Network = dn.Network
@@ -270,21 +284,19 @@ func (c *flatCollector) enrichOne(cs *spec.DeploymentStatus, bin string) {
 	// Image-label fallback for stopped/enabled rows (and any running row
 	// that had no published ports). Use the BASE image name from the row,
 	// not the joined container name.
-	if (len(cs.Ports) == 0 || len(cs.Volumes) == 0 || cs.Network == "") && cs.Image != "" {
-		ref, _ := kit.ResolveNewestLocalCalVer(bin, cs.Image)
-		if ref != "" {
-			if meta, _ := kit.ExtractMetadata(bin, ref); meta != nil {
-				if len(cs.Ports) == 0 {
-					cs.Ports = parsePortStrings(meta.Port)
-				}
-				if cs.Network == "" {
-					cs.Network = meta.Network
-				}
-				if len(cs.Volumes) == 0 {
-					for _, v := range meta.Volume {
-						cs.Volumes = append(cs.Volumes,
-							fmt.Sprintf("%s -> %s", v.VolumeName, v.ContainerPath))
-					}
+	if len(cs.Ports) == 0 || len(cs.Volumes) == 0 || cs.Network == "" {
+		if meta := imageMeta(); meta != nil {
+			// No live binding and no realized publication: the box's endpoints, guest side only.
+			if len(cs.Ports) == 0 {
+				cs.Ports = parsePortStrings(deploykit.ExposePorts(meta.Endpoint))
+			}
+			if cs.Network == "" {
+				cs.Network = meta.Network
+			}
+			if len(cs.Volumes) == 0 {
+				for _, v := range meta.Volume {
+					cs.Volumes = append(cs.Volumes,
+						fmt.Sprintf("%s -> %s", v.VolumeName, v.ContainerPath))
 				}
 			}
 		}
@@ -314,25 +326,14 @@ func (c *flatCollector) enrichVmRow(cs *spec.DeploymentStatus, opts flatCollectO
 	if node.Network != "" {
 		cs.Network = node.Network
 	}
-	state := node.VmState
-	if state == nil {
-		return
-	}
-	// Surface the guest SSH endpoint as a host->guest:22 port mapping so the
-	// PORTS column reflects how an operator reaches the VM. This is the live
-	// truth recorded by the vm lifecycle hook's PrepareVenue on first apply.
-	if state.SSHPort > 0 {
-		cs.Ports = append(cs.Ports, spec.PortMapping{
-			HostPort: state.SSHPort,
-			CtrPort:  22,
-			Proto:    "tcp",
-		})
-	}
+	// Surface the guest's `ssh` publication (D-PUB-1) as a host->guest:22 port mapping so the
+	// PORTS column reflects how an operator reaches the VM: the deployment's realized record.
+	cs.Ports = append(cs.Ports, publicationRows(map[string]spec.Endpoint{"ssh": kit.VmSshEndpoint}, node.Publication)...)
 }
 
 // enrichKubevirtRow fills the cluster/venue detail from the matching kind:kubevirt
 // deploy entry's kubevirt_state (~/.config/charly/charly.yml) when one exists —
-// the kubevirt analogue of enrichVmRow. The state's ssh_port is surfaced as a
+// the kubevirt analogue of enrichVmRow. The deployment's `ssh` publication is surfaced as a
 // host->guest:22 port mapping (the managed virtctl port-forward the deploy SSHes
 // through). Absence is normal: the row still shows, just unenriched.
 //
@@ -354,13 +355,8 @@ func (c *flatCollector) enrichKubevirtRow(cs *spec.DeploymentStatus, opts flatCo
 	if st.Cluster != "" {
 		cs.Tunnel = st.Cluster
 	}
-	if st.SSHPort > 0 {
-		cs.Ports = append(cs.Ports, spec.PortMapping{
-			HostPort: st.SSHPort,
-			CtrPort:  22,
-			Proto:    "tcp",
-		})
-	}
+	// The managed `virtctl port-forward`'s local side is the deployment's `ssh` publication.
+	cs.Ports = append(cs.Ports, publicationRows(map[string]spec.Endpoint{"ssh": kit.VmSshEndpoint}, node.Publication)...)
 }
 
 // lookupDeploy resolves the charly.yml entry for one image+instance. Tries the canonical
@@ -451,6 +447,31 @@ func parsePortStrings(ports []string) []spec.PortMapping {
 			Proto:    p.Protocol,
 		})
 	}
+	return out
+}
+
+// publicationRows renders a deployment's realized publications (D-PUB-3) as status port rows: one
+// per distinct guest port and transport its endpoints publish, the host side from the record and
+// the protocol from the endpoint's transport (tcp when unset). Sorted by host port.
+func publicationRows(endpoints map[string]spec.Endpoint, records map[string]spec.PublicationRecord) []spec.PortMapping {
+	seen := map[spec.PortMapping]bool{}
+	var out []spec.PortMapping
+	for name, rec := range records {
+		ep, ok := endpoints[name]
+		if !ok || ep.Port <= 0 {
+			continue
+		}
+		proto := ep.Transport
+		if proto == "" {
+			proto = "tcp"
+		}
+		row := spec.PortMapping{HostIP: rec.Address, HostPort: rec.Port, CtrPort: int(ep.Port), Proto: proto}
+		if !seen[row] {
+			seen[row] = true
+			out = append(out, row)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].HostPort < out[j].HostPort })
 	return out
 }
 
