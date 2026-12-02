@@ -8,8 +8,8 @@ package substratekind
 // + wire round-trip. Every other dependency was already sdk-portable, just not yet relocated:
 // kit.ExtractMetadata/kit.ResolveBoxName (sdk/kit/box_metadata.go + remote_ref.go, K4 #64),
 // deploykit.QuadletDir/QuadletExistsInstance/ServiceNameInstance/ResolveBoxEngineForDeploy
-// (sdk/deploykit, K4 #64), kit.ParsePortMapping (already sdk), deploykit.LoadDeployConfig
-// (already used elsewhere in this package). ListProvisionedSecretNames is a pure
+// (sdk/deploykit, K4 #64), and loaderkit.LoadHostDeployConfigViaExecutor (the one plugin-side
+// reader of the per-host local document). ListProvisionedSecretNames is a pure
 // exec.Command("podman","secret","ls",...) with zero host-private state — ported directly, no sdk
 // dependency needed.
 //
@@ -24,39 +24,30 @@ import (
 	"os"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 
+	"github.com/opencharly/sdk"
 	"github.com/opencharly/sdk/deploykit"
 	"github.com/opencharly/sdk/kit"
+	"github.com/opencharly/sdk/loaderkit"
 	"github.com/opencharly/spec/spec"
-	"gopkg.in/yaml.v3"
 )
 
-// loadDeployConfig reads the per-host deploy overlay (~/.config/charly/charly.yml) DIRECTLY — a
-// lightweight yaml.Unmarshal into the DeployConfig, NOT the full LoadUnified project walk. The
-// per-host config is a small file (deploy entries + cache + ledger + system) with no imports, so
-// the full loader is pure overhead: measured at ~197MB of allocation per load (the GC pressure
-// that dominated `charly status`). The direct read is placement-invariant — the file is on the
-// same host, readable by any process — and skips only the schema gate (the per-host config is
-// already at the HEAD schema). Returns (nil, nil) on an absent/empty overlay, matching
-// deploykit.LoadDeployConfig's own contract.
-func loadDeployConfig(ctx context.Context) (*deploykit.DeployConfig, error) {
-	path, err := spec.DefaultDeployConfigPath()
-	if err != nil {
-		return nil, nil
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
+// loadDeployConfig reads the per-host local document through the ONE plugin-side reader every
+// deploy plugin uses, loaderkit.LoadHostDeployConfigViaExecutor, over the reverse-channel executor
+// the status fan-out (and reap-orphans) runs with. The local document keeps its deployments as
+// top-level nodes, so a bare yaml.Unmarshal into DeployConfig (the former reader, which expected a
+// `deploy:` map) silently read NO deployments and every status row went unenriched. ex is the
+// caller's executor; nil takes the one on ctx (the status fan-out's reverse channel).
+func loadDeployConfig(ctx context.Context, ex *sdk.Executor) (*deploykit.DeployConfig, error) {
+	if ex == nil {
+		var err error
+		if ex, err = sdk.ExecutorForInvoke(ctx, 0); err != nil {
+			return nil, fmt.Errorf("reach host reverse channel: %w", err)
 		}
-		return nil, err
 	}
-	var dc deploykit.DeployConfig
-	if err := yaml.Unmarshal(data, &dc); err != nil {
-		return nil, err
-	}
-	return &dc, nil
+	return loaderkit.LoadHostDeployConfigViaExecutor(ctx, ex)
 }
 
 // runStatusFanout is the sdk.OpStatusCollectAll entry point (plugin.go): req.Single selects the
@@ -111,7 +102,7 @@ type flatCollectOpts struct {
 // NewCollector exactly (a missing/invalid charly.yml is normal on a fresh host).
 func newFlatCollector(ctx context.Context, rt *kit.ResolvedRuntime) *flatCollector {
 	c := &flatCollector{rt: rt}
-	if dc, err := loadDeployConfig(ctx); err == nil {
+	if dc, err := loadDeployConfig(ctx, nil); err == nil {
 		c.deploy = dc
 	}
 	if qdir, err := deploykit.QuadletDir(); err == nil {
@@ -250,12 +241,26 @@ func (c *flatCollector) enrichOne(cs *spec.DeploymentStatus, bin string) {
 	// charly.yml enrichment — preferred for tunnel; only fills ports when
 	// runtime didn't. Volume fallback only fires when live mounts are
 	// unavailable (stopped container).
+	// The image's labels, read once and only when a fallback needs them: its endpoints give a
+	// publication's guest side, and stand in for a row with no live or realized ports.
+	var meta *spec.BoxMetadata
+	imageMeta := func() *spec.BoxMetadata {
+		if meta == nil && cs.Image != "" {
+			if ref, _ := kit.ResolveNewestLocalCalVer(bin, cs.Image); ref != "" {
+				meta, _ = kit.ExtractMetadata(bin, ref)
+			}
+		}
+		return meta
+	}
 	if dn, ok := c.lookupDeploy(cs.Image, cs.Instance, cs.Container); ok {
 		if cs.Tunnel == "" && dn.Tunnel != nil {
 			cs.Tunnel = formatTunnelSummary(dn.Tunnel)
 		}
-		if len(cs.Ports) == 0 {
-			cs.Ports = parsePortStrings(dn.Port)
+		// The deployment's realized publications (D-PUB-3), when the runtime reported none.
+		if len(cs.Ports) == 0 && len(dn.Publication) > 0 {
+			if m := imageMeta(); m != nil {
+				cs.Ports = publicationRows(m.Endpoint, dn.Publication)
+			}
 		}
 		if cs.Network == "" {
 			cs.Network = dn.Network
@@ -270,21 +275,19 @@ func (c *flatCollector) enrichOne(cs *spec.DeploymentStatus, bin string) {
 	// Image-label fallback for stopped/enabled rows (and any running row
 	// that had no published ports). Use the BASE image name from the row,
 	// not the joined container name.
-	if (len(cs.Ports) == 0 || len(cs.Volumes) == 0 || cs.Network == "") && cs.Image != "" {
-		ref, _ := kit.ResolveNewestLocalCalVer(bin, cs.Image)
-		if ref != "" {
-			if meta, _ := kit.ExtractMetadata(bin, ref); meta != nil {
-				if len(cs.Ports) == 0 {
-					cs.Ports = parsePortStrings(meta.Port)
-				}
-				if cs.Network == "" {
-					cs.Network = meta.Network
-				}
-				if len(cs.Volumes) == 0 {
-					for _, v := range meta.Volume {
-						cs.Volumes = append(cs.Volumes,
-							fmt.Sprintf("%s -> %s", v.VolumeName, v.ContainerPath))
-					}
+	if len(cs.Ports) == 0 || len(cs.Volumes) == 0 || cs.Network == "" {
+		if meta := imageMeta(); meta != nil {
+			// No live binding and no realized publication: the box's endpoints, guest side only.
+			if len(cs.Ports) == 0 {
+				cs.Ports = endpointPortRows(meta.Endpoint)
+			}
+			if cs.Network == "" {
+				cs.Network = meta.Network
+			}
+			if len(cs.Volumes) == 0 {
+				for _, v := range meta.Volume {
+					cs.Volumes = append(cs.Volumes,
+						fmt.Sprintf("%s -> %s", v.VolumeName, v.ContainerPath))
 				}
 			}
 		}
@@ -314,25 +317,40 @@ func (c *flatCollector) enrichVmRow(cs *spec.DeploymentStatus, opts flatCollectO
 	if node.Network != "" {
 		cs.Network = node.Network
 	}
-	state := node.VmState
-	if state == nil {
-		return
+	// Surface the guest's `ssh` publication (D-PUB-1) as a host->guest:22 port mapping so the
+	// PORTS column reflects how an operator reaches the VM: the deployment's realized record.
+	cs.Ports = append(cs.Ports, vmSshRows(node.Publication)...)
+}
+
+// vmSshRows is a vm deployment's `ssh` publication as its port row (guest 22): the one row the vm
+// and kubevirt status rows both surface from the deployment's recorded state (D-PUB-3, D-PUB-4).
+func vmSshRows(publication map[string]spec.PublicationRecord) []spec.PortMapping {
+	return publicationRows(map[string]spec.Endpoint{"ssh": kit.VmSshEndpoint}, publication)
+}
+
+// endpointPortRows is the status fallback for a row with neither a live binding nor a recorded
+// publication: the box's provided endpoints, guest side only. HostPort stays 0, because nothing is
+// published: under D-PUB a host port exists only as a deployment's publication (D-PUB-3), so
+// showing the guest port as a host port would name a port nothing binds.
+func endpointPortRows(endpoints map[string]spec.Endpoint) []spec.PortMapping {
+	var out []spec.PortMapping
+	for _, p := range deploykit.ExposePorts(endpoints) {
+		port, proto, _ := strings.Cut(p, "/")
+		n, err := strconv.Atoi(port)
+		if err != nil {
+			continue
+		}
+		if proto == "" {
+			proto = "tcp"
+		}
+		out = append(out, spec.PortMapping{CtrPort: n, Proto: proto})
 	}
-	// Surface the guest SSH endpoint as a host->guest:22 port mapping so the
-	// PORTS column reflects how an operator reaches the VM. This is the live
-	// truth recorded by the vm lifecycle hook's PrepareVenue on first apply.
-	if state.SSHPort > 0 {
-		cs.Ports = append(cs.Ports, spec.PortMapping{
-			HostPort: state.SSHPort,
-			CtrPort:  22,
-			Proto:    "tcp",
-		})
-	}
+	return out
 }
 
 // enrichKubevirtRow fills the cluster/venue detail from the matching kind:kubevirt
 // deploy entry's kubevirt_state (~/.config/charly/charly.yml) when one exists —
-// the kubevirt analogue of enrichVmRow. The state's ssh_port is surfaced as a
+// the kubevirt analogue of enrichVmRow. The deployment's `ssh` publication is surfaced as a
 // host->guest:22 port mapping (the managed virtctl port-forward the deploy SSHes
 // through). Absence is normal: the row still shows, just unenriched.
 //
@@ -354,13 +372,8 @@ func (c *flatCollector) enrichKubevirtRow(cs *spec.DeploymentStatus, opts flatCo
 	if st.Cluster != "" {
 		cs.Tunnel = st.Cluster
 	}
-	if st.SSHPort > 0 {
-		cs.Ports = append(cs.Ports, spec.PortMapping{
-			HostPort: st.SSHPort,
-			CtrPort:  22,
-			Proto:    "tcp",
-		})
-	}
+	// The managed `virtctl port-forward`'s local side is the deployment's `ssh` publication.
+	cs.Ports = append(cs.Ports, vmSshRows(node.Publication)...)
 }
 
 // lookupDeploy resolves the charly.yml entry for one image+instance. Tries the canonical
@@ -430,27 +443,28 @@ func listProvisionedSecretNames(engineBin, boxName string) []string {
 	return names
 }
 
-// parsePortStrings converts a charly.yml / image-label []string ports list to []PortMapping using
-// the canonical kit.ParsePortMapping. Unparseable entries log a WARNING (matches the former
-// core behaviour for tunnel ports).
-func parsePortStrings(ports []string) []spec.PortMapping {
-	if len(ports) == 0 {
-		return nil
-	}
+// publicationRows renders a deployment's realized publications (D-PUB-3) as status port rows: one
+// per distinct guest port and transport its endpoints publish, the host side from the record and
+// the protocol from the endpoint's transport (tcp when unset). Sorted by host port.
+func publicationRows(endpoints map[string]spec.Endpoint, records map[string]spec.PublicationRecord) []spec.PortMapping {
+	seen := map[spec.PortMapping]bool{}
 	var out []spec.PortMapping
-	for _, raw := range ports {
-		p, ok := kit.ParsePortMapping(strings.TrimSpace(raw))
-		if !ok {
-			fmt.Fprintf(os.Stderr, "WARNING: charly status: cannot parse port mapping %q\n", raw)
+	for name, rec := range records {
+		ep, ok := endpoints[name]
+		if !ok || ep.Port <= 0 {
 			continue
 		}
-		out = append(out, spec.PortMapping{
-			HostIP:   p.BindAddr,
-			HostPort: p.Host,
-			CtrPort:  p.Container,
-			Proto:    p.Protocol,
-		})
+		proto := ep.Transport
+		if proto == "" {
+			proto = "tcp"
+		}
+		row := spec.PortMapping{HostIP: rec.Address, HostPort: rec.Port, CtrPort: int(ep.Port), Proto: proto}
+		if !seen[row] {
+			seen[row] = true
+			out = append(out, row)
+		}
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].HostPort < out[j].HostPort })
 	return out
 }
 

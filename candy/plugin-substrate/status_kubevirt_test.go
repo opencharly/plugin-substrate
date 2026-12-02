@@ -69,7 +69,7 @@ func TestBuildKubevirtRows(t *testing.T) {
 	rp := &spec.ResolvedProject{
 		Deploy: map[string]*spec.Deploy{
 			"kv-deployed": {Target: "kubevirt", Image: "kv-deployed", KubeVirtState: &spec.KubeVirtDeployState{
-				VMName: "charly-kv-deployed", Namespace: "vms", KubeContext: "ctx_prod", SSHPort: 2224,
+				VMName: "charly-kv-deployed", Namespace: "vms", KubeContext: "ctx_prod",
 			}},
 			"kv-fresh": {Target: "kubevirt", Image: "kv-fresh", From: "prod"},
 			"a-pod":    {Target: "pod", Image: "redis"},
@@ -101,7 +101,7 @@ func TestBuildKubevirtRows(t *testing.T) {
 // the managed port-forward host->22 mapping from the persisted kubevirt_state.
 func TestEnrichKubevirtRow(t *testing.T) {
 	col := &flatCollector{deploy: &spec.DeployConfig{Deploy: map[string]spec.DeployNode{
-		"kv1": {KubeVirtState: &spec.KubeVirtDeployState{Cluster: "prod", SSHPort: 2224}},
+		"kv1": {KubeVirtState: &spec.KubeVirtDeployState{Cluster: "prod"}, Publication: map[string]spec.PublicationRecord{"ssh": {Address: "127.0.0.1", Port: 2224, Mode: "derived"}}},
 	}}}
 	row := spec.DeploymentStatus{Kind: spec.SubstrateKubevirt, Image: "kv1"}
 	col.enrichKubevirtRow(&row, flatCollectOpts{Deploy: col.deploy})
