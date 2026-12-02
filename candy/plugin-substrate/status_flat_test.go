@@ -4,6 +4,7 @@ package substratekind
 // the whole status_collector.go move brought its test coverage with it.
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/opencharly/sdk/deploykit"
@@ -30,25 +31,6 @@ func TestFormatTunnelSummary(t *testing.T) {
 				t.Errorf("formatTunnelSummary() = %q, want %q", got, tt.want)
 			}
 		})
-	}
-}
-
-// --- parsePortStrings (deploy.yml + image label fallback) ---
-
-func TestParsePortStrings(t *testing.T) {
-	in := []string{"8888:8888", "127.0.0.1:9240:9222/tcp", "[::1]:5900:5900"}
-	out := parsePortStrings(in)
-	if len(out) != 3 {
-		t.Fatalf("got %d, want 3 — IPv4-prefixed form must parse", len(out))
-	}
-	if out[0].HostPort != 8888 || out[0].CtrPort != 8888 {
-		t.Errorf("[0] = %+v", out[0])
-	}
-	if out[1].HostIP != "127.0.0.1" || out[1].HostPort != 9240 || out[1].CtrPort != 9222 || out[1].Proto != "tcp" {
-		t.Errorf("[1] = %+v", out[1])
-	}
-	if out[2].HostIP != "[::1]" || out[2].HostPort != 5900 || out[2].CtrPort != 5900 {
-		t.Errorf("[2] = %+v", out[2])
 	}
 }
 
@@ -189,5 +171,38 @@ func TestPublicationRows(t *testing.T) {
 	}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("publicationRows = %+v, want %+v", got, want)
+	}
+}
+
+// TestEndpointPortRows pins the status fallback for a row with no live binding and no recorded
+// publication: one GUEST-port row per provided endpoint (udp kept, HostPort 0 because nothing is
+// published), sorted by guest port. An endpoint without a port is skipped.
+func TestEndpointPortRows(t *testing.T) {
+	rows := endpointPortRows(map[string]spec.Endpoint{
+		"web":  {Port: 8080, Protocol: "http"},
+		"dns":  {Port: 53, Transport: "udp"},
+		"none": {},
+	})
+	want := []spec.PortMapping{{CtrPort: 53, Proto: "udp"}, {CtrPort: 8080, Proto: "tcp"}}
+	if !reflect.DeepEqual(rows, want) {
+		t.Fatalf("endpointPortRows = %+v, want %+v (guest ports only: nothing is published)", rows, want)
+	}
+	if rows := endpointPortRows(nil); rows != nil {
+		t.Fatalf("no endpoints: endpointPortRows = %+v, want nil", rows)
+	}
+}
+
+// TestVmSshRows pins the vm / kubevirt ssh row: the recorded `ssh` publication on guest 22; no
+// row without one, and a publication of another endpoint is not an ssh row.
+func TestVmSshRows(t *testing.T) {
+	rows := vmSshRows(map[string]spec.PublicationRecord{
+		"ssh": {Address: "127.0.0.1", Port: 46835, Mode: "derived"},
+		"web": {Address: "127.0.0.1", Port: 41080, Mode: "derived"},
+	})
+	if len(rows) != 1 || rows[0].HostPort != 46835 || rows[0].CtrPort != 22 || rows[0].HostIP != "127.0.0.1" || rows[0].Proto != "tcp" {
+		t.Fatalf("vmSshRows = %+v, want one 127.0.0.1:46835 -> 22/tcp row", rows)
+	}
+	if rows := vmSshRows(nil); len(rows) != 0 {
+		t.Fatalf("no publication: vmSshRows = %+v, want none", rows)
 	}
 }

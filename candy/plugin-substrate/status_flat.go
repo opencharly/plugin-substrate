@@ -8,8 +8,8 @@ package substratekind
 // + wire round-trip. Every other dependency was already sdk-portable, just not yet relocated:
 // kit.ExtractMetadata/kit.ResolveBoxName (sdk/kit/box_metadata.go + remote_ref.go, K4 #64),
 // deploykit.QuadletDir/QuadletExistsInstance/ServiceNameInstance/ResolveBoxEngineForDeploy
-// (sdk/deploykit, K4 #64), kit.ParsePortMapping (already sdk), deploykit.LoadDeployConfig
-// (already used elsewhere in this package). ListProvisionedSecretNames is a pure
+// (sdk/deploykit, K4 #64), and loaderkit.LoadHostDeployConfigViaExecutor (the one plugin-side
+// reader of the per-host local document). ListProvisionedSecretNames is a pure
 // exec.Command("podman","secret","ls",...) with zero host-private state — ported directly, no sdk
 // dependency needed.
 //
@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/opencharly/sdk"
@@ -278,7 +279,7 @@ func (c *flatCollector) enrichOne(cs *spec.DeploymentStatus, bin string) {
 		if meta := imageMeta(); meta != nil {
 			// No live binding and no realized publication: the box's endpoints, guest side only.
 			if len(cs.Ports) == 0 {
-				cs.Ports = parsePortStrings(deploykit.ExposePorts(meta.Endpoint))
+				cs.Ports = endpointPortRows(meta.Endpoint)
 			}
 			if cs.Network == "" {
 				cs.Network = meta.Network
@@ -318,7 +319,33 @@ func (c *flatCollector) enrichVmRow(cs *spec.DeploymentStatus, opts flatCollectO
 	}
 	// Surface the guest's `ssh` publication (D-PUB-1) as a host->guest:22 port mapping so the
 	// PORTS column reflects how an operator reaches the VM: the deployment's realized record.
-	cs.Ports = append(cs.Ports, publicationRows(map[string]spec.Endpoint{"ssh": kit.VmSshEndpoint}, node.Publication)...)
+	cs.Ports = append(cs.Ports, vmSshRows(node.Publication)...)
+}
+
+// vmSshRows is a vm deployment's `ssh` publication as its port row (guest 22): the one row the vm
+// and kubevirt status rows both surface from the deployment's recorded state (D-PUB-3, D-PUB-4).
+func vmSshRows(publication map[string]spec.PublicationRecord) []spec.PortMapping {
+	return publicationRows(map[string]spec.Endpoint{"ssh": kit.VmSshEndpoint}, publication)
+}
+
+// endpointPortRows is the status fallback for a row with neither a live binding nor a recorded
+// publication: the box's provided endpoints, guest side only. HostPort stays 0, because nothing is
+// published: under D-PUB a host port exists only as a deployment's publication (D-PUB-3), so
+// showing the guest port as a host port would name a port nothing binds.
+func endpointPortRows(endpoints map[string]spec.Endpoint) []spec.PortMapping {
+	var out []spec.PortMapping
+	for _, p := range deploykit.ExposePorts(endpoints) {
+		port, proto, _ := strings.Cut(p, "/")
+		n, err := strconv.Atoi(port)
+		if err != nil {
+			continue
+		}
+		if proto == "" {
+			proto = "tcp"
+		}
+		out = append(out, spec.PortMapping{CtrPort: n, Proto: proto})
+	}
+	return out
 }
 
 // enrichKubevirtRow fills the cluster/venue detail from the matching kind:kubevirt
@@ -346,7 +373,7 @@ func (c *flatCollector) enrichKubevirtRow(cs *spec.DeploymentStatus, opts flatCo
 		cs.Tunnel = st.Cluster
 	}
 	// The managed `virtctl port-forward`'s local side is the deployment's `ssh` publication.
-	cs.Ports = append(cs.Ports, publicationRows(map[string]spec.Endpoint{"ssh": kit.VmSshEndpoint}, node.Publication)...)
+	cs.Ports = append(cs.Ports, vmSshRows(node.Publication)...)
 }
 
 // lookupDeploy resolves the charly.yml entry for one image+instance. Tries the canonical
@@ -414,30 +441,6 @@ func listProvisionedSecretNames(engineBin, boxName string) []string {
 	}
 	sort.Strings(names)
 	return names
-}
-
-// parsePortStrings converts a charly.yml / image-label []string ports list to []PortMapping using
-// the canonical kit.ParsePortMapping. Unparseable entries log a WARNING (matches the former
-// core behaviour for tunnel ports).
-func parsePortStrings(ports []string) []spec.PortMapping {
-	if len(ports) == 0 {
-		return nil
-	}
-	var out []spec.PortMapping
-	for _, raw := range ports {
-		p, ok := kit.ParsePortMapping(strings.TrimSpace(raw))
-		if !ok {
-			fmt.Fprintf(os.Stderr, "WARNING: charly status: cannot parse port mapping %q\n", raw)
-			continue
-		}
-		out = append(out, spec.PortMapping{
-			HostIP:   p.BindAddr,
-			HostPort: p.Host,
-			CtrPort:  p.Container,
-			Proto:    p.Protocol,
-		})
-	}
-	return out
 }
 
 // publicationRows renders a deployment's realized publications (D-PUB-3) as status port rows: one
