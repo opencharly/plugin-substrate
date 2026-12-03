@@ -116,7 +116,7 @@ func TestResolveKubeVirt_FieldCopy(t *testing.T) {
 // actual boundary: a field the envelope does not carry is dropped exactly as the former
 // `spec.Pod` intermediate dropped it, and Raw keeps the authored bytes verbatim.
 func TestResolvePod_Projection(t *testing.T) {
-	body := []byte(`{"box":"fedora","sidecar":[{"sidecar":{"db":{"image":"redis"}}}],"env_default":{"A":"1"},"plan":[{"run":"true"}],"bogus":1}`)
+	body := []byte(`{"box":"fedora","sidecar":[{"sidecar":{"db":{"image":"redis"}}}],"env":{"A":{"default":"1"}},"plan":[{"run":"true"}],"bogus":1}`)
 	out, err := resolveSubstrateTemplate(spec.SubstrateTemplateResolveRequest{
 		Pod: &spec.PodResolveInput{Pod: body},
 	})
@@ -137,8 +137,8 @@ func TestResolvePod_Projection(t *testing.T) {
 	if len(r.Sidecar) != 1 || len(r.Sidecar[0].Sidecar) != 1 {
 		t.Errorf("Sidecar = %+v, want the one authored wrapper", r.Sidecar)
 	}
-	if got := r.EnvDefaults["A"]; got != "1" {
-		t.Errorf("EnvDefaults = %v, want A=1", r.EnvDefaults)
+	if got := r.Env["A"].Default; got != "1" {
+		t.Errorf("Env = %v, want A's default 1", r.Env)
 	}
 	if len(r.Plan) != 1 {
 		t.Errorf("Plan = %+v, want the one authored step", r.Plan)
@@ -190,7 +190,7 @@ func TestResolveLocal_Projection(t *testing.T) {
 // copied `KubeconfigContext` by hand, and the direct decode must arrive at the same value
 // (both envelope fields carry the authored `kubeconfig_context` json tag) with Raw verbatim.
 func TestResolveKubernetes_Projection(t *testing.T) {
-	body := []byte(`{"box":"app","kubeconfig_context":"prod-cluster","kubeconfig":"/tmp/kc","default_namespace":"myns"}`)
+	body := []byte(`{"box":"app","kubeconfig_context":"prod-cluster","kubeconfig":"/tmp/kc","default":{"placement":{"namespace":"myns"}}}`)
 	out, err := resolveSubstrateTemplate(spec.SubstrateTemplateResolveRequest{
 		Kubernetes: &spec.KubernetesResolveInput{Kubernetes: body},
 	})

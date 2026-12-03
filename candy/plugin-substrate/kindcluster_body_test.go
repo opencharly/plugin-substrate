@@ -79,8 +79,8 @@ func TestKindclusterAcceptsPolicyTemplate(t *testing.T) {
 			{role: "worker"},
 		]
 		kubeconfig_context: "kind-kind"
-		default_namespace: "apps"
-		admission_policy: "restricted"
+		default: placement: namespace: "apps"
+		admission_policy: ["restricted"]
 	}`
 	if err := kindclusterUnifies(t, literal); err != nil {
 		t.Fatalf("valid kindcluster template rejected: %v", err)
@@ -113,16 +113,15 @@ func TestKindclusterEngineVocabulary(t *testing.T) {
 	}
 }
 
-// The cluster-policy sub-blocks are the SAME defs the kubernetes body uses, so a
+// The cluster policy is the SAME #ClusterPolicy the kubernetes body embeds, so a
 // kubernetes-style policy block is accepted verbatim.
 func TestKindclusterAcceptsKubernetesPolicyBlocks(t *testing.T) {
 	literal := `{
 		box: ""
-		storage: {class_default: "standard", access_mode_default: "ReadWriteOnce"}
-		ingress: {enabled: true, class: "nginx"}
-		image_default: {pull_policy: "IfNotPresent"}
-		pod_default: {node_selector: {disk: "ssd"}}
-		defaults: {labels: {"managed-by": "opencharly"}}
+		storage: {name: "standard"}
+		ingress: {name: "nginx"}
+		default: placement: {pull_policy: "IfNotPresent", node_selector: {disk: "ssd"}}
+		label: {"managed-by": "opencharly"}
 	}`
 	if err := kindclusterUnifies(t, literal); err != nil {
 		t.Fatalf("kindcluster with kubernetes policy blocks rejected: %v", err)

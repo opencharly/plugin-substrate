@@ -16,9 +16,12 @@
 // `kindcluster:` map — a local Kubernetes-in-Docker cluster provisioned by the
 // upstream `kind` tool (kubernetes-sigs/kind), the local-cluster sibling of the
 // `kubernetes:` cluster template. CLOSED — every Kindcluster field is modeled, so
-// an unknown key is a typo. The shared defs it cites are `schema.#…`; the cluster-policy
-// sub-blocks (storage/ingress/image_default/pod_default/defaults) are the SAME
-// defs the `kubernetes:` template uses (R3 — one policy surface for both).
+// an unknown key is a typo. The shared defs it cites are `schema.#…`; the cluster policy
+// (default/admission_policy/storage/ingress/label/annotation) is the SAME #ClusterPolicy the
+// `kubernetes:` template embeds (R3 — one policy surface for both). The kind-specific
+// topology (engine/node_image/nodes), `box:` and `plan:` belong to the substrate's template
+// model; DESIGN's created-cluster node writes `node:` under a cluster driver and carries its
+// workloads as inner nodes.
 //
 // The word is `kindcluster`, NOT `kind`: the bare word collides with this schema's
 // own `source: {kind: …}` discriminator and with kind's own `kind: Cluster` config
@@ -54,19 +57,8 @@
 	// writes the context named after the cluster; a deploy may override it.
 	kubeconfig_context?: string @go(KubeconfigContext)
 
-	// default_namespace mirrors the kubernetes template's default namespace.
-	default_namespace?: *"default" | (string & =~"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$") @go(DefaultNamespace)
-
-	// admission_policy mirrors the kubernetes template's admission policy (read by
-	// candy/plugin-k8sgen to set the pod security context).
-	admission_policy?: or(_kindclusterAdmissionPolicyWord) @go(AdmissionPolicy)
-
-	// Cluster policy — the SAME defs the `kubernetes:` template uses (R3).
-	storage?:       #KubernetesStorage         @go(Storage,optional=nillable)
-	ingress?:       #KubernetesIngressDefaults @go(Ingress,optional=nillable)
-	image_default?: #KubernetesImagesDefaults  @go(ImageDefault,optional=nillable)
-	pod_default?:   #KubernetesPodDefaults     @go(PodDefault,optional=nillable)
-	defaults?:      #KubernetesResourceDefaults @go(Defaults)
+	// Cluster policy — the SAME #ClusterPolicy the `kubernetes:` template embeds (R3).
+	#ClusterPolicy
 
 	plan?: [...schema.#Step] @go(Plan)
 }
@@ -90,20 +82,6 @@
 	listen_address: *"0.0.0.0" | string   @go(ListenAddress)
 	protocol:       *"TCP" | "UDP"        @go(Protocol)
 }
-
-// --- vocabulary tables (S3) --------------------------------------------------
-// Every closed set of words is a table keyed by word, `<x>Word` is derived from it,
-// and the enum an author meets is `or(<x>Word)` — so the table and the enum cannot
-// disagree and a new word is ONE row here. `@vocab` names the owner (§3.1): these
-// sets are compiled into THIS plugin's module since opencharly/spec#304 unit 5 moved them
-// with the body, so the owner is `plugin-substrate`.
-//
-// Each table is named after its word when that name is unique in the schema, and
-// `<definition><Field>` when it is not; the comment above it names its site.
-
-// #Kindcluster.admission_policy
-_kindclusterAdmissionPolicy: {restricted: {}, baseline: {}, privileged: {}} @vocab(plugin-substrate)
-_kindclusterAdmissionPolicyWord: [for w, _ in _kindclusterAdmissionPolicy {w}]
 
 // #KindclusterValue — the HOST-SIDE value gate def for the `kindcluster` kind; the same shape
 // as its siblings (see kubernetes.cue's note beside #KubernetesValue).
