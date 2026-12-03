@@ -7,18 +7,14 @@ import (
 	"github.com/opencharly/spec/spec"
 )
 
-// TestResolveVm_FieldCopy covers the vm substrate-value de-type (Cutover L): OpResolve
-// projects spec.Vm → ResolvedVm (field-copy + Raw). Without the resolve leg the kernel's
+// TestResolveVm_FieldCopy covers the vm substrate value: OpResolve projects the authored
+// vm body → ResolvedVm (field-copy + Raw). Without the resolve leg the kernel's
 // vm build/deploy consumers cannot read the de-typed, opaque vm template.
 func TestResolveVm_FieldCopy(t *testing.T) {
-	// spec.Vm is deleted with the vm body (opencharly/spec#304 unit 8): the arm consumes the
-	// authored bytes and projects them into the contract envelope, so the fixture is the wire
-	// JSON the body marshals to.
-	//
-	// THE FIX THIS PINS: the former hand copy carried fourteen fields and SILENTLY DROPPED
-	// `krun` (the envelope has Krun; the literal never copied it). The envelope-direct decode
-	// populates every envelope field, so this fixture names all of them and each is asserted —
-	// the krun assertion is the one that fails against the old projection.
+	// The arm consumes the authored bytes and projects them into the contract envelope, so
+	// the fixture is the wire JSON the body marshals to. The envelope-direct decode populates
+	// every envelope field, so this fixture names all of them and each is asserted; `krun` is
+	// the field a field-by-field copy would most easily drop.
 	body := []byte(`{"source":{"kind":"cloud_image","url":"https://example.com/disk.qcow2"},"disk_size":"64G","ram":"8G","cpu":4,"machine":"q35","firmware":"uefi","backend":"libvirt","autostart":true,"network":{"mode":"user"},"ssh":{"user":"charly"},"cloud_init":{"hostname":"gw"},"libvirt":{"memory":2048},"krun":{"network":"passt"},"plan":[{"run":"true"}],"snapshot":[{"name":"s1"}]}`)
 	out, err := resolveSubstrateTemplate(spec.SubstrateTemplateResolveRequest{
 		Vm: &spec.VmResolveInput{Vm: body},
@@ -42,7 +38,7 @@ func TestResolveVm_FieldCopy(t *testing.T) {
 		t.Errorf("structured fields did not survive: network=%v ssh=%v cloud_init=%v libvirt=%v", r.Network, r.SSH, r.CloudInit, r.Libvirt)
 	}
 	if r.Krun == nil || r.Krun.Network != "passt" {
-		t.Errorf("krun did not survive the projection — the former hand copy dropped it: %+v", r.Krun)
+		t.Errorf("krun did not survive the projection: %+v", r.Krun)
 	}
 	if len(r.Plan) != 1 || len(r.Snapshots) != 1 {
 		t.Errorf("plan/snapshot did not survive: plan=%v snapshot=%v", r.Plan, r.Snapshots)
@@ -52,13 +48,12 @@ func TestResolveVm_FieldCopy(t *testing.T) {
 	}
 }
 
-// TestResolveKindcluster_FieldCopy covers the kindcluster substrate-value de-type:
-// OpResolve projects spec.Kindcluster → ResolvedKindcluster (kubeconfig_context +
+// TestResolveKindcluster_FieldCopy covers the kindcluster substrate value:
+// OpResolve projects the authored kindcluster body → ResolvedKindcluster (kubeconfig_context +
 // Raw). Without the resolve leg a `from:`-referenced kindcluster deploy cannot
 // resolve its cluster template.
 func TestResolveKindcluster_FieldCopy(t *testing.T) {
-	// spec.Kindcluster was deleted with the kindcluster body (opencharly/spec#304 unit 5);
-	// the arm consumes OPAQUE bytes and projects them into the contract envelope, so the
+	// The arm consumes OPAQUE bytes and projects them into the contract envelope, so the
 	// body the test feeds is the wire JSON the authored template marshals to.
 	body := []byte(`{"engine":"podman","kubeconfig_context":"kind-lab"}`)
 	out, err := resolveSubstrateTemplate(spec.SubstrateTemplateResolveRequest{
@@ -80,12 +75,11 @@ func TestResolveKindcluster_FieldCopy(t *testing.T) {
 	}
 }
 
-// TestResolveKubeVirt_FieldCopy covers the kubevirt substrate-value de-type: OpResolve
-// projects spec.KubeVirt → ResolvedKubeVirt (cluster/context/namespace + Raw). Without
+// TestResolveKubeVirt_FieldCopy covers the kubevirt substrate value: OpResolve
+// projects the authored kubevirt body → ResolvedKubeVirt (cluster/context/namespace + Raw). Without
 // this arm the kind:kubevirt template cannot be de-typed for the deploy consumer.
 func TestResolveKubeVirt_FieldCopy(t *testing.T) {
-	// spec.KubeVirt was deleted with the kubevirt body (opencharly/spec#304 unit 6); the arm
-	// consumes OPAQUE bytes, so the body is the wire JSON the authored template marshals to.
+	// The arm consumes OPAQUE bytes, so the body is the wire JSON the authored template marshals to.
 	body := []byte(`{"cluster":"prod","kube_context":"ctx","namespace":"vms"}`)
 	out, err := resolveSubstrateTemplate(spec.SubstrateTemplateResolveRequest{
 		KubeVirt: &spec.KubeVirtResolveInput{KubeVirt: body},
@@ -106,15 +100,14 @@ func TestResolveKubeVirt_FieldCopy(t *testing.T) {
 	}
 }
 
-// TestResolvePod_Projection covers the pod substrate-value de-type: OpResolve projects an
+// TestResolvePod_Projection covers the pod substrate value: OpResolve projects an
 // authored `pod:` template body straight into the CONTRACT's #ResolvedPod envelope
 // (box/sidecar/secret/env_default/plan + Raw preserved).
 //
-// The pod body has no plugin-owned Go type any more (opencharly/spec#304 unit 3 moved
-// #Pod into this plugin's CUE module and deleted spec.Pod), so this arm decodes the
-// authored bytes into the envelope the KERNEL reads. The test pins that projection at its
-// actual boundary: a field the envelope does not carry is dropped exactly as the former
-// `spec.Pod` intermediate dropped it, and Raw keeps the authored bytes verbatim.
+// The pod body has no Go type: #Pod lives in this plugin's CUE module, so this arm decodes
+// the authored bytes into the envelope the KERNEL reads. The test pins that projection at
+// its actual boundary: a field the envelope does not carry is dropped, and Raw keeps the
+// authored bytes verbatim.
 func TestResolvePod_Projection(t *testing.T) {
 	body := []byte(`{"box":"fedora","sidecar":[{"sidecar":{"db":{"image":"redis"}}}],"env":{"A":{"default":"1"}},"plan":[{"run":"true"}],"bogus":1}`)
 	out, err := resolveSubstrateTemplate(spec.SubstrateTemplateResolveRequest{
@@ -148,8 +141,7 @@ func TestResolvePod_Projection(t *testing.T) {
 	}
 }
 
-// TestResolveLocal_Projection pins the OpResolve leg's local arm AFTER the body moved
-// (opencharly/spec#304 unit 4): the authored bytes decode STRAIGHT into the contract's
+// TestResolveLocal_Projection pins the OpResolve leg's local arm: the authored bytes decode STRAIGHT into the contract's
 // #ResolvedLocal envelope, with no plugin-side Go type of its own and Raw preserved. The
 // `bogus` key is deliberately present — OpResolve is a projection, not the validator; the
 // closedness of #Local is the host gate's job (schema_serve_test.go proves that half).
@@ -184,11 +176,10 @@ func TestResolveLocal_Projection(t *testing.T) {
 }
 
 // TestResolveKubernetes_Projection and TestResolveKindcluster_Projection pin the two OpResolve
-// arms opencharly/spec#304 unit 5 changed: the authored bodies live in THIS plugin's CUE module
-// now, so each arm decodes the authored bytes straight into the contract's resolved envelope
-// instead of through a spec-authored Go type. The point of the pair is the FIELD: the old code
-// copied `KubeconfigContext` by hand, and the direct decode must arrive at the same value
-// (both envelope fields carry the authored `kubeconfig_context` json tag) with Raw verbatim.
+// arms whose authored bodies live in THIS plugin's CUE module: each arm decodes the authored
+// bytes straight into the contract's resolved envelope. The point of the pair is the FIELD:
+// the direct decode must arrive at the authored `kubeconfig_context` (both envelope fields
+// carry that json tag) with Raw verbatim.
 func TestResolveKubernetes_Projection(t *testing.T) {
 	body := []byte(`{"box":"app","kubeconfig_context":"prod-cluster","kubeconfig":"/tmp/kc","default":{"placement":{"namespace":"myns"}}}`)
 	out, err := resolveSubstrateTemplate(spec.SubstrateTemplateResolveRequest{
@@ -237,12 +228,11 @@ func TestResolveKindcluster_Projection(t *testing.T) {
 	}
 }
 
-// TestResolveKubeVirt_Projection pins the arm opencharly/spec#304 unit 6 rewrote. The authored
-// kubevirt body lives in this plugin's CUE module now, so the arm decodes the authored bytes
-// straight into the contract's resolved envelope instead of through a spec-authored Go type.
-// The FIELD is the point: the old code copied Cluster/KubeContext/Namespace by hand, and the
-// direct decode must arrive at the same three values (the envelope's json tags are the authored
-// keys) with Raw verbatim.
+// TestResolveKubeVirt_Projection pins the kubevirt arm. The authored kubevirt body lives in
+// this plugin's CUE module, so the arm decodes the authored bytes straight into the
+// contract's resolved envelope.
+// The FIELD is the point: the direct decode must arrive at the authored cluster, kube context
+// and namespace (the envelope's json tags are the authored keys) with Raw verbatim.
 func TestResolveKubeVirt_Projection(t *testing.T) {
 	body := []byte(`{"cluster":"prod-cluster","kube_context":"ctx-1","namespace":"vms","memory":"4Gi"}`)
 	out, err := resolveSubstrateTemplate(spec.SubstrateTemplateResolveRequest{
@@ -267,8 +257,8 @@ func TestResolveKubeVirt_Projection(t *testing.T) {
 	}
 }
 
-// TestResolveFirecracker_Projection exercises the arm opencharly/spec#304 unit 7 rewrote. The
-// authored body lives in this plugin's CUE module now, and the envelope carries the RAW bytes
+// TestResolveFirecracker_Projection exercises the firecracker arm. The authored body lives in
+// this plugin's CUE module, and the envelope carries the RAW bytes
 // alone (a firecracker template describes the HOST; the venue fills Host/SSHUser), so the arm is
 // the pure "wrap the bytes" path — which is exactly what this test pins: the reply's Resolved is
 // non-nil and carries the authored bytes verbatim, with no decode that could drop a field.

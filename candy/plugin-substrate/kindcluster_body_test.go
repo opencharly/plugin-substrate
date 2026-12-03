@@ -1,13 +1,10 @@
 package substratekind
 
-// kindcluster_body_test.go — the kindcluster BODY's own validation tests, moved here with the
-// body (opencharly/spec#304 unit 5).
+// kindcluster_body_test.go — the kindcluster BODY's own validation tests.
 //
-// They used to compile spec's shipped schema and look up #Kindcluster / #KindclusterValue; the
-// defs live in THIS plugin's CUE module now, so the harness composes exactly what the host's
-// gate composes — the spec base and this plugin's served unit — and asserts against THAT value.
-// Moving the tests with the body is what keeps "the body moved and its contract still holds"
-// from becoming an assertion: the same five properties are checked, at the home they moved to.
+// The #Kindcluster / #KindclusterValue defs live in this plugin's CUE module, so the harness
+// composes exactly what the host's gate composes — the spec base and this plugin's served
+// unit — and asserts against that value.
 
 import (
 	"context"
@@ -22,7 +19,7 @@ import (
 )
 
 // composedBodySchema returns base & served-unit — the value the host's kind-value gate reads
-// a moved body def out of.
+// a plugin-owned body def out of.
 func composedBodySchema(t *testing.T) cue.Value {
 	t.Helper()
 	caps, err := NewMeta().Describe(context.Background(), &pb.Empty{})
@@ -102,11 +99,11 @@ func TestKindclusterRejectsUnknownKey(t *testing.T) {
 	}
 }
 
-// The engine vocabulary is closed, and `nerdctl` is the DELETED engine word: charly's word is
+// The engine vocabulary is closed and does not contain `nerdctl`: charly's word is
 // containerd, which the plugin maps to kind's own nerdctl provider at the edge.
 func TestKindclusterEngineVocabulary(t *testing.T) {
 	if err := kindclusterUnifies(t, `{box: "", engine: "nerdctl"}`); err == nil {
-		t.Fatal("kindcluster accepts engine: nerdctl; the engine word is deleted")
+		t.Fatal("kindcluster accepts engine: nerdctl, a word outside the engine vocabulary")
 	}
 	if err := kindclusterUnifies(t, `{box: "", engine: "containerd"}`); err != nil {
 		t.Fatalf("kindcluster rejects engine: containerd: %v", err)
