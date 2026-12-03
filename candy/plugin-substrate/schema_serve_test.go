@@ -168,10 +168,10 @@ func TestServedSchemaDeclaresThePodKindBody(t *testing.T) {
 	if err := judge("deploy-shaped body", "{from: \"app\", image: \"app\"}"); err != nil {
 		t.Errorf("a deploy-shaped pod body must be ACCEPTED through #DeployValue: %v", err)
 	}
-	// REJECT: the retired `<word>_default` spelling (D-DEF-1) — an env default is the `env:`
-	// entry's own `default`, so `env_default` is no field of #Pod.
+	// REJECT: `env_default` is no field of #Pod — an env default is the `env:` entry's own
+	// `default`, and a default is written `default` only (D-DEF-1).
 	if err := judge("env_default body", "{box: \"fedora\", env_default: {A: \"1\"}}"); err == nil {
-		t.Error("#PodValue ACCEPTED the retired env_default field")
+		t.Error("#PodValue ACCEPTED env_default, which is no field of #Pod")
 	}
 	// REJECT: #Pod is CLOSED, so a typo'd field cannot slip through.
 	if err := judge("typo'd body", "{box: \"fedora\", bogus: 1}"); err == nil {
