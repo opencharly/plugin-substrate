@@ -36,7 +36,7 @@ func resolveSubstrateTemplate(in spec.SubstrateTemplateResolveRequest) ([]byte, 
 		return json.Marshal(reply)
 	case in.Pod != nil:
 		// The pod body's authored fields ARE the #ResolvedPod envelope's fields — box /
-		// sidecar / secret / env_default / plan — so the projection decodes STRAIGHT into
+		// sidecar / secret / env / plan — so the projection decodes STRAIGHT into
 		// the contract's envelope and copies nothing by hand. The former
 		// `var p spec.Pod` plus field-by-field copy existed only because the authored body
 		// had a Go type of its own; opencharly/spec#304 unit 3 moved that body into this
