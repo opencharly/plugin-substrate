@@ -4,7 +4,7 @@
 // that serves the kind. This plugin's `kind: kubernetes` capability declares the gate def
 // (`plugin.go`: `InputDef: "#KubernetesValue"`), so the host resolves `#KubernetesValue` from
 // that DECLARATION and reads it out of the schema composed from the base and every served
-// plugin unit. opencharly/spec#304 unit 5 moved it here.
+// plugin unit.
 //
 // WHAT LIVES HERE, and why: the cluster policy (#ClusterPolicy, #ClusterStorage,
 // #ClusterIngress, #ClusterKubeVirt) and its admission vocabulary are cited ONLY by the two
@@ -85,8 +85,8 @@
 // Every closed set of words is a table keyed by word, `<x>Word` is derived from it,
 // and the enum an author meets is `or(<x>Word)` — so the table and the enum cannot
 // disagree and a new word is ONE row here. `@vocab` names the owner (§3.1): these
-// sets are compiled into THIS plugin's module since opencharly/spec#304 unit 5 moved them
-// with the body, so the owner is `plugin-substrate`.
+// sets are compiled into THIS plugin's module with the body, so the owner is
+// `plugin-substrate`.
 
 // #ClusterPolicy.admission_policy — the Pod Security levels a cluster can enforce.
 _kubernetesAdmissionPolicy: {restricted: {}, baseline: {}, privileged: {}} @vocab(plugin-substrate)

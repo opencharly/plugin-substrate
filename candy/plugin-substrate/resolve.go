@@ -1,16 +1,14 @@
 package substratekind
 
-// resolve.go — candy/plugin-substrate's OpResolve leg (the substrate-template
-// de-type, Cutover I): project an authored TEMPLATE of ANY substrate word
-// (local/pod/kubernetes/kindcluster/kubevirt/vm/firecracker — the
-// substrateWords list) into a Resolved* envelope the kernel consumes without
-// importing the concrete spec.Local / spec.Pod / …
+// resolve.go — candy/plugin-substrate's OpResolve leg: project an authored TEMPLATE of
+// ANY substrate word (local/pod/kubernetes/kindcluster/kubevirt/vm/firecracker — the
+// substrateWords list) into a Resolved* envelope the kernel consumes without a Go type
+// for the authored body.
 //
 // The envelope types are the CONTRACT's (#ResolvedPod et al., spec/schema/
-// substrate_template.cue) because the kernel reads them; only the AUTHORED body
-// type moved into a plugin's own CUE module (the pod body today, schema/pod.cue),
-// and an arm whose body moved decodes the authored bytes straight into the
-// contract envelope instead of through a plugin-owned Go type.
+// substrate_template.cue) because the kernel reads them; each AUTHORED body lives in this
+// plugin's own CUE module (schema/<word>.cue), so every arm decodes the authored bytes
+// straight into the contract envelope.
 
 import (
 	"encoding/json"
@@ -24,11 +22,9 @@ func resolveSubstrateTemplate(in spec.SubstrateTemplateResolveRequest) ([]byte, 
 	case in.Local != nil:
 		// The local body's authored fields ARE the #ResolvedLocal envelope's fields —
 		// candy / install_opts / env / description / plan — so the projection decodes
-		// STRAIGHT into the contract's envelope and copies nothing by hand. The former
-		// `var l spec.Local` plus field-by-field copy existed only because the authored
-		// body had a Go type of its own; opencharly/spec#304 unit 4 moved that body into
-		// this plugin's CUE module (schema/local.cue), and the contract's own note on
-		// #ResolvedLocal already said the envelope is the kernel's read surface.
+		// STRAIGHT into the contract's envelope and copies nothing by hand. The authored
+		// body lives in this plugin's CUE module (schema/local.cue) with no Go type, and the
+		// envelope is the kernel's read surface.
 		reply := spec.LocalResolveReply{Resolved: &spec.ResolvedLocal{Raw: in.Local.Local}}
 		if err := json.Unmarshal(in.Local.Local, reply.Resolved); err != nil {
 			return nil, fmt.Errorf("local resolve: decode: %w", err)
@@ -36,7 +32,7 @@ func resolveSubstrateTemplate(in spec.SubstrateTemplateResolveRequest) ([]byte, 
 		return json.Marshal(reply)
 	case in.Pod != nil:
 		// The pod body's authored fields ARE the #ResolvedPod envelope's fields — box /
-		// sidecar / secret / env_default / plan — so the projection decodes STRAIGHT into
+		// sidecar / secret / env / plan — so the projection decodes STRAIGHT into
 		// the contract's envelope and copies nothing by hand. The former
 		// `var p spec.Pod` plus field-by-field copy existed only because the authored body
 		// had a Go type of its own; opencharly/spec#304 unit 3 moved that body into this
@@ -49,8 +45,8 @@ func resolveSubstrateTemplate(in spec.SubstrateTemplateResolveRequest) ([]byte, 
 		return json.Marshal(reply)
 	case in.Kubernetes != nil:
 		// The authored fields ARE #ResolvedKubernetes envelope's (kubeconfig_context) — the
-		// authored body moved into this plugin's CUE module (opencharly/spec#304 unit 5), so
-		// the projection decodes straight into the contract envelope.
+		// authored body lives in this plugin's CUE module (schema/kubernetes.cue), so the
+		// projection decodes straight into the contract envelope.
 		reply := spec.KubernetesResolveReply{Resolved: &spec.ResolvedKubernetes{Raw: in.Kubernetes.Kubernetes}}
 		if err := json.Unmarshal(in.Kubernetes.Kubernetes, reply.Resolved); err != nil {
 			return nil, fmt.Errorf("kubernetes resolve: decode: %w", err)
@@ -63,9 +59,8 @@ func resolveSubstrateTemplate(in spec.SubstrateTemplateResolveRequest) ([]byte, 
 		}
 		return json.Marshal(reply)
 	case in.KubeVirt != nil:
-		// The authored body lives in this plugin's CUE module now (opencharly/spec#304 unit 6),
-		// so the projection decodes straight into the contract envelope instead of through a
-		// spec-authored Go type.
+		// The authored body lives in this plugin's CUE module (schema/kubevirt.cue), so the
+		// projection decodes straight into the contract envelope.
 		reply := spec.KubeVirtResolveReply{Resolved: &spec.ResolvedKubeVirt{Raw: in.KubeVirt.KubeVirt}}
 		if err := json.Unmarshal(in.KubeVirt.KubeVirt, reply.Resolved); err != nil {
 			return nil, fmt.Errorf("kubevirt resolve: decode: %w", err)
@@ -75,17 +70,16 @@ func resolveSubstrateTemplate(in spec.SubstrateTemplateResolveRequest) ([]byte, 
 		// The vm body's authored fields ARE the #ResolvedVm envelope's fields (the envelope
 		// carries source/disk_size/ram/cpu/machine/firmware/backend/autostart/network/ssh/
 		// cloud_init/libvirt/krun/plan/snapshot + raw), so the projection decodes STRAIGHT into
-		// the contract's envelope and copies nothing by hand — the local.cue pattern. The former
-		// `var v spec.Vm` plus a fourteen-field copy existed only because the authored body had a
-		// Go type of its own; opencharly/spec#304 unit 8 moved that body into this plugin's CUE
-		// module (schema/vm.cue), and the envelope is the kernel's read surface.
+		// the contract's envelope and copies nothing by hand — the local.cue pattern. The
+		// authored body lives in this plugin's CUE module (schema/vm.cue) with no Go type, and
+		// the envelope is the kernel's read surface.
 		reply := spec.VmResolveReply{Resolved: &spec.ResolvedVm{Raw: in.Vm.Vm}}
 		if err := json.Unmarshal(in.Vm.Vm, reply.Resolved); err != nil {
 			return nil, fmt.Errorf("vm resolve: decode: %w", err)
 		}
 		return json.Marshal(reply)
 	case in.Firecracker != nil:
-		// The authored body moved into this plugin's CUE module (opencharly/spec#304 unit 7), so
+		// The authored body lives in this plugin's CUE module (schema/firecracker.cue), so
 		// there is no typed decode: the CUE gate validates the shape. The envelope carries the
 		// RAW body and nothing more — a `kind: firecracker` template
 		// describes the HOST's capabilities (the VMM, the kernel, the network, containerd, the

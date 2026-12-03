@@ -1,22 +1,6 @@
 package substratekind
 
-import (
-	"testing"
-
-	"cuelang.org/go/cue"
-)
-
-// bodyUnifies unifies the named definition of the composed unit with the given literal
-// (nil = accepted).
-func bodyUnifies(t *testing.T, def, literal string) error {
-	t.Helper()
-	v := composedBodySchema(t)
-	d := v.LookupPath(cue.ParsePath(def))
-	if !d.Exists() {
-		t.Fatalf("%s is not in the composed unit", def)
-	}
-	return d.Unify(v.Context().CompileString(literal)).Validate(cue.Concrete(false))
-}
+import "testing"
 
 // TestKubernetesAcceptsClusterFields: the kubernetes body takes DESIGN.cue's #KubernetesFields
 // policy — the cluster's `default:` (the contract's #NodeDefault, its workloads' placement),
@@ -47,7 +31,7 @@ func TestKubernetesAcceptsClusterFields(t *testing.T) {
 // TestClusterBodiesRejectNonDesignKeys: every key outside #KubernetesFields is rejected by BOTH
 // cluster bodies (each is closed), so an authored template carrying one fails at load
 // with the field named — the `<word>_default` / `default_<word>` / `defaults` spellings (D-DEF-1),
-// the storage tiers, the ingress switch and the old KubeVirt knob names, and a scalar
+// the storage tiers, the ingress switch and the KubeVirt knob names outside #ClusterKubeVirt, and a scalar
 // admission_policy.
 func TestClusterBodiesRejectNonDesignKeys(t *testing.T) {
 	nonDesign := map[string]string{

@@ -102,7 +102,7 @@ func TestResolveKubeVirt_FieldCopy(t *testing.T) {
 
 // TestResolvePod_Projection covers the pod substrate value: OpResolve projects an
 // authored `pod:` template body straight into the CONTRACT's #ResolvedPod envelope
-// (box/sidecar/secret/env_default/plan + Raw preserved).
+// (box/sidecar/secret/env/plan + Raw preserved).
 //
 // The pod body has no Go type: #Pod lives in this plugin's CUE module, so this arm decodes
 // the authored bytes into the envelope the KERNEL reads. The test pins that projection at

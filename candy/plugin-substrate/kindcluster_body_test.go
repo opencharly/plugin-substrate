@@ -42,26 +42,16 @@ func composedBodySchema(t *testing.T) cue.Value {
 	return merged
 }
 
-// kindclusterUnifies unifies #Kindcluster with the given literal (nil = accepted).
-func kindclusterUnifies(t *testing.T, literal string) error {
+// bodyUnifies unifies the named definition of the composed unit with the given literal
+// (nil = accepted).
+func bodyUnifies(t *testing.T, def, literal string) error {
 	t.Helper()
 	v := composedBodySchema(t)
-	def := v.LookupPath(cue.ParsePath("#Kindcluster"))
-	if !def.Exists() {
-		t.Fatal("#Kindcluster is not in the composed unit — the body is missing from this plugin's schema directory")
+	d := v.LookupPath(cue.ParsePath(def))
+	if !d.Exists() {
+		t.Fatalf("%s is not in the composed unit", def)
 	}
-	return def.Unify(v.Context().CompileString(literal)).Validate(cue.Concrete(false))
-}
-
-// kindclusterValueUnifies unifies #KindclusterValue with the given literal.
-func kindclusterValueUnifies(t *testing.T, literal string) error {
-	t.Helper()
-	v := composedBodySchema(t)
-	def := v.LookupPath(cue.ParsePath("#KindclusterValue"))
-	if !def.Exists() {
-		t.Fatal("#KindclusterValue is not in the composed unit")
-	}
-	return def.Unify(v.Context().CompileString(literal)).Validate(cue.Concrete(false))
+	return d.Unify(v.Context().CompileString(literal)).Validate(cue.Concrete(false))
 }
 
 // A cluster-policy-only template (box empty) with every kind-specific knob set is accepted —
@@ -79,7 +69,7 @@ func TestKindclusterAcceptsPolicyTemplate(t *testing.T) {
 		default: placement: namespace: "apps"
 		admission_policy: ["restricted"]
 	}`
-	if err := kindclusterUnifies(t, literal); err != nil {
+	if err := bodyUnifies(t, "#Kindcluster", literal); err != nil {
 		t.Fatalf("valid kindcluster template rejected: %v", err)
 	}
 }
@@ -87,14 +77,14 @@ func TestKindclusterAcceptsPolicyTemplate(t *testing.T) {
 // #KindclusterValue accepts the DEPLOY shape too (a `from:` cross-ref), routed by shape in
 // the loader.
 func TestKindclusterValueAcceptsDeployShape(t *testing.T) {
-	if err := kindclusterValueUnifies(t, `{from: "kindcluster-base", engine: "docker"}`); err != nil {
+	if err := bodyUnifies(t, "#KindclusterValue", `{from: "kindcluster-base", engine: "docker"}`); err != nil {
 		t.Fatalf("kindcluster deploy shape rejected: %v", err)
 	}
 }
 
 // An unknown key is rejected (the def is CLOSED).
 func TestKindclusterRejectsUnknownKey(t *testing.T) {
-	if err := kindclusterUnifies(t, `{box: "", bogus_key: true}`); err == nil {
+	if err := bodyUnifies(t, "#Kindcluster", `{box: "", bogus_key: true}`); err == nil {
 		t.Fatal("kindcluster with an unknown key must be rejected")
 	}
 }
@@ -102,10 +92,10 @@ func TestKindclusterRejectsUnknownKey(t *testing.T) {
 // The engine vocabulary is closed and does not contain `nerdctl`: charly's word is
 // containerd, which the plugin maps to kind's own nerdctl provider at the edge.
 func TestKindclusterEngineVocabulary(t *testing.T) {
-	if err := kindclusterUnifies(t, `{box: "", engine: "nerdctl"}`); err == nil {
+	if err := bodyUnifies(t, "#Kindcluster", `{box: "", engine: "nerdctl"}`); err == nil {
 		t.Fatal("kindcluster accepts engine: nerdctl, a word outside the engine vocabulary")
 	}
-	if err := kindclusterUnifies(t, `{box: "", engine: "containerd"}`); err != nil {
+	if err := bodyUnifies(t, "#Kindcluster", `{box: "", engine: "containerd"}`); err != nil {
 		t.Fatalf("kindcluster rejects engine: containerd: %v", err)
 	}
 }
@@ -120,7 +110,24 @@ func TestKindclusterAcceptsKubernetesPolicyBlocks(t *testing.T) {
 		default: placement: {pull_policy: "IfNotPresent", node_selector: {disk: "ssd"}}
 		label: {"managed-by": "opencharly"}
 	}`
-	if err := kindclusterUnifies(t, literal); err != nil {
+	if err := bodyUnifies(t, "#Kindcluster", literal); err != nil {
 		t.Fatalf("kindcluster with kubernetes policy blocks rejected: %v", err)
+	}
+}
+
+// TestKindclusterRejectsKubernetesOnlyFields: #Kindcluster embeds #ClusterPolicy and writes
+// `kubeconfig_context`, but carries neither `kubeconfig` nor `kubevirt` — those are fields of
+// the `kubernetes:` body alone — so the closed def rejects both.
+func TestKindclusterRejectsKubernetesOnlyFields(t *testing.T) {
+	for key, literal := range map[string]string{
+		"kubeconfig": `{box: "", kubeconfig: "/tmp/kind.kubeconfig"}`,
+		"kubevirt":   `{box: "", kubevirt: {enabled: true}}`,
+	} {
+		if err := bodyUnifies(t, "#Kindcluster", literal); err == nil {
+			t.Errorf("#Kindcluster ACCEPTED %s, a field of the kubernetes body alone", key)
+		}
+		if err := bodyUnifies(t, "#Kubernetes", literal); err != nil {
+			t.Errorf("#Kubernetes rejected %s, one of its own fields: %v", key, err)
+		}
 	}
 }
