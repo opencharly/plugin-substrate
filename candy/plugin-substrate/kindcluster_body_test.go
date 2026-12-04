@@ -107,7 +107,7 @@ func TestKindclusterAcceptsKubernetesPolicyBlocks(t *testing.T) {
 		box: ""
 		storage: {name: "standard"}
 		ingress: {name: "nginx"}
-		default: placement: {pull_policy: "IfNotPresent", node_selector: {disk: "ssd"}}
+		default: placement: {pull_policy: "if_missing", node_selector: {disk: "ssd"}}
 		label: {"managed-by": "opencharly"}
 	}`
 	if err := bodyUnifies(t, "#Kindcluster", literal); err != nil {
