@@ -5,7 +5,6 @@
 // (`plugin.go`: `InputDef: "#PodValue"`), so the host resolves `#PodValue` from that
 // DECLARATION and looks it up in the schema composed from the base and every served plugin
 // unit — no kernel change and no def-name knowledge in the host.
-// opencharly/spec#304 unit 3 moved it here.
 //
 // WHAT STAYS IN THE CONTRACT, and why: `#PodSidecar` is cited by the contract's own
 // `#ResolvedPod` (spec/schema/substrate_template.cue) — the resolve envelope the kernel

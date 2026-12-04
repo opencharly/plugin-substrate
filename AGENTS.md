@@ -17,13 +17,14 @@ Canonical files:
 - `candy/plugin-substrate/status_*.go` — the status collectors
   (`OpStatusCollect`).
 - `candy/plugin-substrate/schema/substrate.cue` — the served declaration surface.
-- `candy/plugin-substrate/schema/local.cue` — the `kind: local` entity body this plugin
-  OWNS (`#Local` / `#LocalValue`), and the one `import` of the contract module. It sorts
-  FIRST in the schema dir on purpose: `schemaconcat.ConcatSchema` concatenates a dir's
-  files in sorted order and a CUE `import` must precede every declaration.
-- `candy/plugin-substrate/schema/pod.cue` — the `kind: pod` entity body this plugin
-  OWNS (`#Pod` / `#PodValue`). It sorts after `local.cue`, so the contract import lives
-  there and not here.
+- `candy/plugin-substrate/schema/firecracker.cue` — the `kind: firecracker` entity body
+  this plugin OWNS, and the one `import` of the contract module. It sorts FIRST in the
+  schema dir on purpose: `schemaconcat.ConcatSchema` concatenates a dir's files in sorted
+  order and a CUE `import` must precede every declaration.
+- `candy/plugin-substrate/schema/local.cue`, `schema/pod.cue` — the `kind: local` and
+  `kind: pod` entity bodies this plugin OWNS (`#Local` / `#LocalValue`, `#Pod` /
+  `#PodValue`). They sort after `firecracker.cue`, so the contract import lives there and
+  not here.
 - `charly.yml` — the project manifest + the `check-substrate` bed.
 - `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 - `README.md` — user overview only; never agent guidance.

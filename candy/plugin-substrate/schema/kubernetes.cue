@@ -4,33 +4,31 @@
 // that serves the kind. This plugin's `kind: kubernetes` capability declares the gate def
 // (`plugin.go`: `InputDef: "#KubernetesValue"`), so the host resolves `#KubernetesValue` from
 // that DECLARATION and reads it out of the schema composed from the base and every served
-// plugin unit. opencharly/spec#304 unit 5 moved it here.
+// plugin unit.
 //
-// WHAT CAME WITH IT, and why: the five `#Kubernetes*` sub-defs and the four vocabulary tables
-// are cited ONLY by this body, so they move with it (a table cited from nowhere else is the
-// body's own enum, not a shared vocabulary). What STAYS in the contract — `schema.#Step`, `#Deploy`,
-// `#DeployValue`, `#EngineName`, `#KubernetesDeploy` — is cited as `schema.#…`.
+// WHAT LIVES HERE, and why: the cluster policy (#ClusterPolicy, #ClusterStorage,
+// #ClusterIngress, #ClusterKubeVirt) and its admission vocabulary are cited ONLY by the two
+// cluster bodies, so they are this module's own. What the contract owns — `schema.#NodeDefault`,
+// `schema.#Name`, `schema.#Text`, `schema.#Step`, `#DeployValue`, `#EngineName` — is cited as
+// `schema.#…`.
 //
 // THE IMPORT LIVES IN `firecracker.cue`: that file sorts FIRST in this directory, and
 // spec/schemaconcat.ConcatSchema concatenates a module's files in sorted order with only the
 // package clause stripped, so a CUE `import` must precede every declaration of the module.
 
 // CUE schema for the `kubernetes` kind. #Kubernetes validates ONE value of the
-// `kubernetes:` map (KubernetesSpec; absorbed the former ClusterProfile). CLOSED —
-// every KubernetesSpec field is
-// modeled, so an unknown key is a typo. The documented enum domains + sub-object
-// shapes are constrained. ONE exception: `pod_default.tolerations` stays OPEN —
-// it is a genuine passthrough of raw Kubernetes Toleration objects
-// ([]map[string]any). Plural field names that mirror Kubernetes output keys are
-// preserved verbatim. The ONE shared def it cites is `schema.#Step` (the contract's),
-// spelled with the `schema.` prefix because a plugin's CUE module can import only the
-// contract module.
+// `kubernetes:` map. CLOSED — an unknown key is a typo. The cluster POLICY is DESIGN.cue's
+// #KubernetesFields, field for field: `default:` (the contract's own #NodeDefault, whose
+// `placement` its workloads take where they name none), `admission_policy`, `kubeconfig_context`,
+// `kubeconfig`, `storage`, `ingress`, `kubevirt`, `label` and `annotation`. The template-side
+// `box:` belongs to the substrate's template model; DESIGN's created-cluster node has no such
+// field and carries its workloads as inner nodes.
 
 #Kubernetes: {
 	// May be empty (a cluster-policy-only template runs no workload itself).
 	box: string
 
-	kubeconfig_context?: string                                                      @go(KubeconfigContext)
+	kubeconfig_context?: string @go(KubeconfigContext)
 	// kubeconfig — the kubeconfig FILE this cluster is reached through. An
 	// externally-managed cluster (OVH / GKE / EKS / on-prem) is usually addressed
 	// by a per-cluster file rather than by the ambient `$KUBECONFIG` /
@@ -39,104 +37,60 @@
 	// told about. Empty keeps the ambient file that plain `kubectl` reads — what
 	// a charly-created k3s/kind cluster relies on.
 	kubeconfig?: string @go(Kubeconfig)
-	admission_policy?:   or(_kubernetesAdmissionPolicyWord)                    @go(AdmissionPolicy)
-	default_namespace?:  *"default" | (string & =~"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$") @go(DefaultNamespace)
-
-	storage?:        #KubernetesStorage
-	ingress?:        #KubernetesIngressDefaults
-	image_default?:  #KubernetesImagesDefaults @go(ImageDefault)
-	pod_default?:    #KubernetesPodDefaults    @go(PodDefault)
-	// kubevirt — cluster-specific KubeVirt knobs (the kind:kubevirt substrate's
-	// cluster side). Mirrors the storage/ingress "one cluster template owns the
-	// cluster-specific policy" partition: a kind:kubevirt VM names its cluster by
-	// `cluster:` and these knobs apply.
-	kubevirt?: #KubernetesKubeVirt @go(KubeVirt)
-	defaults?: #KubernetesResourceDefaults
+	#ClusterPolicy
+	// kubevirt — the KubeVirt platform this cluster offers a guest (DESIGN.cue #ClusterKubeVirt).
+	kubevirt?: #ClusterKubeVirt @go(KubeVirt)
 }
 
-// #KubernetesKubeVirt — the KubeVirt platform knobs a cluster template carries.
-// The kubevirt-operator install + the kind:kubevirt substrate's defaults resolve
-// from here.
-#KubernetesKubeVirt: {
-	// enabled — whether this cluster has KubeVirt available (informational;
-	// the operator candy owns the actual install).
-	enabled?: bool
-	// cdi_enabled — whether CDI is installed (needed for a data_volume boot).
-	cdi_enabled?: bool @go(CDIEnabled)
-	cdi_namespace?: string @go(CDINamespace)
-	// use_emulation runs KubeVirt's software emulation (no /dev/kvm on the node).
-	// The R10 bed uses REAL KVM, so this defaults false.
-	use_emulation?: bool @go(UseEmulation)
-	default_storage_class?: string @go(DefaultStorageClass)
-	default_instancetype?:  string @go(DefaultInstancetype)
-	default_preference?:    string @go(DefaultPreference)
-	// snapshot_class names the VolumeSnapshotClass a VirtualMachineSnapshot uses.
-	snapshot_class?: string @go(SnapshotClass)
-	// virtctl_version pins the virtctl CLI release the operator candy installs.
-	virtctl_version?: string @go(VirtctlVersion)
-	feature_gates?: [...string] @go(FeatureGates)
+// #ClusterPolicy — the policy fields BOTH cluster kinds write (kubernetes, kindcluster): one
+// definition, embedded by each, so the two cannot drift. Each field is DESIGN.cue's
+// #KubernetesFields field of the same name.
+#ClusterPolicy: {
+	// The cluster's own policy, and the defaults it supplies to its workloads (D-DEF-2):
+	// `placement` carries the namespace, image pull policy and secrets, priority, tolerations,
+	// node selector, the storage provisioner a claim uses and a KubeVirt guest's instancetype
+	// and preference, each applying where the workload names none.
+	default?: schema.#NodeDefault
+	// the policy names the cluster enforces on admission
+	admission_policy?: [...or(_kubernetesAdmissionPolicyWord)] @go(AdmissionPolicy)
+	// the default storage the cluster provisions from
+	storage?: #ClusterStorage
+	// the reach path a workload's service takes
+	ingress?: #ClusterIngress
+	// a label the cluster adds to every object it applies
+	label?: {[schema.#Name]: schema.#Text}
+	// an annotation the cluster adds to every object it applies
+	annotation?: {[schema.#Name]: schema.#Text}
 }
 
-#KubernetesStorage: {
-	class_default?:       string @go(ClassDefault)
-	class_cheap?:         string @go(ClassCheap)
-	class_encrypted?:     string @go(ClassEncrypted)
-	class_fast?:          string @go(ClassFast)
-	access_mode_default?: or(_accessModeDefaultWord) @go(AccessModeDefault)
-}
-#KubernetesIngressDefaults: {
-	enabled?:           bool
-	class?:             string
-	cert_issuer?:       string                                                 @go(CertIssuer)
-	path_type_default?: or(_pathTypeDefaultWord) @go(PathTypeDefault)
-}
-#KubernetesImagesDefaults: {
-	pull_policy?: or(_kubernetesImagesDefaultsPullPolicyWord) @go(PullPolicy)
-	pull_secrets?: [...string] @go(PullSecrets)
-}
-#KubernetesPodDefaults: {
-	priority_class?: string @go(PriorityClass)
-	// Raw Kubernetes Toleration objects (Go []map[string]any) — genuine
-	// passthrough, so each element stays OPEN.
-	tolerations?: [...{...}]
-	node_selector?: {[string]: string} @go(NodeSelector)
-}
-#KubernetesResourceDefaults: {
-	labels?: [string]:      string
-	annotations?: [string]: string
+// the storage provisioner a claim gets when it names none
+#ClusterStorage: {name?: schema.#Name}
+
+// the ingress provisioner, and the cert issuer that signs for it. A cluster generates an Ingress
+// for a workload's exposed host exactly when it names its ingress provisioner.
+#ClusterIngress: {name?: schema.#Name, issuer?: schema.#Name}
+
+// the platform a KubeVirt guest -- a `vm` written inside a `kubernetes` body -- resolves its
+// cluster side from
+#ClusterKubeVirt: {
+	enabled?:         bool         // whether KubeVirt is available here; the operator does the install
+	cdi?:             bool         // whether CDI is installed -- a data-volume boot needs it
+	cdi_namespace?:   schema.#Name @go(CDINamespace)
+	emulation?:       bool         // run software emulation on a node without /dev/kvm
+	volume_snapshot?: schema.#Name @go(VolumeSnapshot) // the policy a VirtualMachineSnapshot resolves through
+	virtctl?:         schema.#Text // the virtctl release the operator installs
 }
 
 // --- vocabulary tables (S3) --------------------------------------------------
 // Every closed set of words is a table keyed by word, `<x>Word` is derived from it,
 // and the enum an author meets is `or(<x>Word)` — so the table and the enum cannot
 // disagree and a new word is ONE row here. `@vocab` names the owner (§3.1): these
-// sets are compiled into THIS plugin's module since opencharly/spec#304 unit 5 moved them
-// with the body, so the owner is `plugin-substrate`.
-//
-// Each table is named after its word when that name is unique in the schema, and
-// `<definition><Field>` when it is not; the comment above it names its site.
+// sets are compiled into THIS plugin's module with the body, so the owner is
+// `plugin-substrate`.
 
-// #Kubernetes.admission_policy
+// #ClusterPolicy.admission_policy — the Pod Security levels a cluster can enforce.
 _kubernetesAdmissionPolicy: {restricted: {}, baseline: {}, privileged: {}} @vocab(plugin-substrate)
 _kubernetesAdmissionPolicyWord: [for w, _ in _kubernetesAdmissionPolicy {w}]
-// #KubernetesStorage.access_mode_default
-_accessModeDefault: {
-	"ReadWriteOnce": {}
-	"ReadWriteMany": {}
-	"ReadOnlyMany": {}
-	"ReadWriteOncePod": {}
-} @vocab(plugin-substrate)
-_accessModeDefaultWord: [for w, _ in _accessModeDefault {w}]
-// #KubernetesIngressDefaults.path_type_default
-_pathTypeDefault: {"Prefix": {}, "Exact": {}, "ImplementationSpecific": {}} @vocab(plugin-substrate)
-_pathTypeDefaultWord: [for w, _ in _pathTypeDefault {w}]
-// #KubernetesImagesDefaults.pull_policy
-_kubernetesImagesDefaultsPullPolicy: {
-	"IfNotPresent": {}
-	"Always": {}
-	"Never": {}
-} @vocab(plugin-substrate)
-_kubernetesImagesDefaultsPullPolicyWord: [for w, _ in _kubernetesImagesDefaultsPullPolicy {w}]
 
 // #KubernetesValue — the HOST-SIDE value gate def for the `kubernetes` kind (the
 // #Candy / #<Kind>Value analogue). @go(-): the plugin keeps no typed Go body for it — the

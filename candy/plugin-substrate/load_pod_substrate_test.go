@@ -1,21 +1,17 @@
 package substratekind
 
-// load_pod_substrate_test.go — the Cutover C settled-contract repro for the substrate
-// structural kind OpLoad (spec v0.2026249.2215 + sdk v0.2026249.2239): the canonical
-// imageless agent_provisioned iterate-entity pod (agent_provisioned: true + an iterate:
-// block and NO image:) must PARSE, thread through the host-pre-decoded StandaloneLoad
-// channel, and SURVIVE the substrate OpLoad echo — not only the legacy imageful spelling.
+// load_pod_substrate_test.go — the settled-contract repro for the substrate structural kind
+// OpLoad: the canonical imageless agent_provisioned iterate-entity pod (agent_provisioned:
+// true + an iterate: block and NO image:) must PARSE, thread through the host-pre-decoded
+// StandaloneLoad channel, and SURVIVE the substrate OpLoad echo — as the imageful spelling does.
 //
-// THE SEMANTIC BREAK this file pins: under the pre-wave embedded contract
-// (spec v0.2026241.1322 at tag v2026.242.0533), the pod body failed the substrate
-// load/validate chain — the iterate: block was misclassified as an in-substrate member
-// (kind-word key agent: inside its value mapping) and the imageless shape failed the
-// box-required validator — so the node VANISHED from the resolved deploy and every
-// downstream consumer saw "no entity check-agent-live" (the charly-cli + distro-arch
-// check-agent-live repro). sdk #221/#225 fixed the parse (a declared #Deploy body field
-// is DATA — the member scan never looks inside its value) and spec #105/#107 removed
-// group:, added the DeployDeclaredFields channel, and exempted AgentProvisioned from
-// ValidateDeployRequiresBox.
+// THE SEMANTIC BREAK this file pins: the pod body must pass the substrate load/validate chain.
+// Were the iterate: block classified as an in-substrate member (kind-word key agent: inside its
+// value mapping), or the imageless shape held to the box-required validator, the node would
+// VANISH from the resolved deploy and every downstream consumer would see "no entity
+// check-agent-live". A declared #Deploy body field is DATA — the member scan never looks
+// inside its value — the DeployDeclaredFields channel carries the declared fields, and
+// ValidateDeployRequiresBox exempts AgentProvisioned.
 //
 // This file MIRRORS sdk loaderkit/parse_guard_test.go's TestParse_SubstrateDeclaredIterateStaysData
 // and plugin-build's TestBuildProjectEnvelope_ImagelessAgentProvisionedPodSurvives at the
@@ -26,9 +22,9 @@ package substratekind
 //   1. the imageless agent_provisioned pod + iterate parses (CUE #NodeDoc + step gates),
 //     validates into the Deploy (the AgentProvisioned exemption), and the OpLoad echo
 //     round-trips agent_provisioned + the iterate data byte-faithfully;
-//   2. the imageful pod still parses and echoes (the legacy spelling is unchanged);
-//   3. the discriminator: the same imageless node WITHOUT the flag is still rejected
-//     by the Deploy gate (the gate did not go away — the exemption is the only change);
+//   2. the imageful pod parses and echoes;
+//   3. the discriminator: the same imageless node WITHOUT the flag is rejected by the
+//     Deploy gate (the exemption is the only thing that admits the imageless pod);
 //   4. the template-shape echo stays byte-faithful for the same canonical body.
 
 import (
@@ -121,14 +117,13 @@ check-agent-live:
       image: watcher-img
 `
 
-// TestSubstrateOpLoad_ImagelessAgentProvisionedPodSurvives is the semantic repro: the NEW
+// TestSubstrateOpLoad_ImagelessAgentProvisionedPodSurvives is the semantic repro: the
 // canonical imageless agent_provisioned iterate-entity pod parses, passes BOTH CUE gates
 // the load chain runs (the per-entity #NodeDoc structural gate and the step-typing gate),
 // survives the Deploy gate (the ValidateDeployRequiresBox AgentProvisioned exemption), and
 // the substrate OpLoad echo hands the host back its agent_provisioned flag + iterate data
-// byte-faithfully. Under the pre-wave embedded contract this shape aborted the
-// load/validate chain, so the node never reached uf.Deploy and every downstream consumer
-// saw "no entity check-agent-live".
+// byte-faithfully. A chain that aborted on this shape would keep the node from uf.Deploy,
+// and every downstream consumer would see "no entity check-agent-live".
 func TestSubstrateOpLoad_ImagelessAgentProvisionedPodSurvives(t *testing.T) {
 	if err := loaderkit.ValidateNodeDocCUE("repro-imageless", []byte(imagelessAgentProvisionedDoc)); err != nil {
 		t.Fatalf("ValidateNodeDocCUE: the settled pod schema must accept the imageless agent_provisioned shape: %v", err)
@@ -184,7 +179,7 @@ func TestSubstrateOpLoad_ImagelessAgentProvisionedPodSurvives(t *testing.T) {
 	}
 
 	// Byte-faithfulness of the echo round-trip (RDD: a canonical spec.Deploy round-trips
-	// through JSON byte-faithfully — the echo IS the former in-proc decode; both sides
+	// through JSON byte-faithfully — the echo IS the decode the host reads; both sides
 	// marshal the SAME spec.Deploy struct, so the bytes must match exactly).
 	remarshaled, merr := json.Marshal(dep)
 	if merr != nil {
@@ -197,8 +192,8 @@ func TestSubstrateOpLoad_ImagelessAgentProvisionedPodSurvives(t *testing.T) {
 
 // TestSubstrateOpLoad_ImagefulPodStillParses mirrors sdk's
 // TestParse_SubstrateDeclaredIterateStaysData verbatim at the substrate-kind level: the
-// LEGACY imageful spelling keeps parsing and echoing — the declared-fields channel
-// excludes declared fields from the member scan, nothing else moved.
+// imageful spelling parses and echoes — the declared-fields channel excludes declared
+// fields from the member scan and changes nothing else.
 func TestSubstrateOpLoad_ImagefulPodStillParses(t *testing.T) {
 	doc := `
 check-agent-live:
@@ -254,8 +249,8 @@ check-agent-live:
 }
 
 // TestSubstrateOpLoad_PlainImagelessPodStillRejected is the discriminator: the Deploy gate
-// did NOT go away — a plain imageless pod without the AgentProvisioned flag is still
-// rejected with the box-required error; the exemption is the only change.
+// holds — a plain imageless pod without the AgentProvisioned flag is rejected with the
+// box-required error; the exemption is the only thing that admits the imageless pod.
 func TestSubstrateOpLoad_PlainImagelessPodStillRejected(t *testing.T) {
 	deploy := map[string]spec.Deploy{
 		"bare-pod": {Target: "pod"},
@@ -272,7 +267,7 @@ func TestSubstrateOpLoad_PlainImagelessPodStillRejected(t *testing.T) {
 // TestSubstrateOpLoad_TemplateEchoByteFaithful pins the template-shape arm: the host
 // pre-decoded typed template value is echoed VERBATIM (the host folds it into uf.Pod).
 func TestSubstrateOpLoad_TemplateEchoByteFaithful(t *testing.T) {
-	// spec.Pod was deleted with the pod body (opencharly/spec#304 unit 3), so the typed value
+	// The pod body has no Go type (it lives in schema/pod.cue), so the typed value
 	// is the LOCAL shape here: the property under test is that a typed template marshals to a
 	// body the host echoes byte-for-byte, and any struct with the wire's JSON tags proves it.
 	tmpl, err := json.Marshal(struct {

@@ -55,8 +55,7 @@ marker check asserting `/etc/check-substrate-marker` in the guest.
 
 - Owning skill: `/charly-internals:plugin` — the plugin/provider model and the
   kind-decode seam this provider implements. This candy carries no `skill:`
-  entity of its own; the gap is tracked in
-  [opencharly/opencharly#291](https://github.com/opencharly/opencharly/issues/291).
+  entity of its own.
 - `/charly-core:charly-status` — the status surface whose fan-out reaches the
   collectors here.
 - `/charly-internals:install-plan` — the deploy IR the substrate kinds fold into.
