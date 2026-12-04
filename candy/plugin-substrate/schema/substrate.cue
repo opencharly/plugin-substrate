@@ -27,9 +27,9 @@
 // ⚑ PLUGIN-SCOPED NAME. This def used the plugin word unprefixed, which the POD kind's plugin
 // also declares; the host splice unifies same-name definitions across sources, so the merged shape
 // matched neither plugin's input and `charly deploy add` refused the whole deploy plugin set
-// (opencharly/plugin-substrate#53). Two consumers name it today — charly's
-// kind_value_composed_test.go resolves it, and plugin-substrate#53 records why — so a rename must
-// move them in the same wave. Never rename it back to a name another plugin declares.
+// (opencharly/plugin-substrate#53). Outside this repository, charly's
+// kind_value_composed_test.go resolves this name, so a rename must move that test in the same
+// wave. Never rename it back to a name another plugin declares.
 #SubstrateProvider: {
 	// The structural deploy kind words this provider serves.
 	kinds: [...string]
