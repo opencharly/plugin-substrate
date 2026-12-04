@@ -40,7 +40,9 @@
 	// sidecar templates (PodSpec.Sidecar []SidecarConfig).
 	sidecar?: [...schema.#PodSidecar]
 	secret?: [...schema.#DeploySecret]
-	env_default?: {[string]: schema.#StrVal} @go(EnvDefaults,type=map[string]string)
+	// An env the template supplies where the deployment sets none: its `default` (D-DEF-1) —
+	// the contract's #ResolvedPod carries the same map, so OpResolve decodes it straight through.
+	env?: {[schema.#EnvName]: schema.#EnvUse}
 	plan?: [...schema.#Step]
 }
 

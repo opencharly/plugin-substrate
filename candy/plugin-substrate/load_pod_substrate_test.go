@@ -276,9 +276,9 @@ func TestSubstrateOpLoad_TemplateEchoByteFaithful(t *testing.T) {
 	// is the LOCAL shape here: the property under test is that a typed template marshals to a
 	// body the host echoes byte-for-byte, and any struct with the wire's JSON tags proves it.
 	tmpl, err := json.Marshal(struct {
-		Box         string            `json:"box"`
-		EnvDefaults map[string]string `json:"env_defaults"`
-	}{Box: "sandbox-img", EnvDefaults: map[string]string{"PORT": "8080"}})
+		Box string                 `json:"box"`
+		Env map[string]spec.EnvUse `json:"env"`
+	}{Box: "sandbox-img", Env: map[string]spec.EnvUse{"PORT": {Default: "8080"}}})
 	if err != nil {
 		t.Fatalf("marshal template: %v", err)
 	}

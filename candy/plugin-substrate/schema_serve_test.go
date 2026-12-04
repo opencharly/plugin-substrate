@@ -157,16 +157,21 @@ func TestServedSchemaDeclaresThePodKindBody(t *testing.T) {
 		return def.Unify(ctx.BuildFile(v)).Validate()
 	}
 
-	// ACCEPT: a pod body with a box + a plan, and one with the sidecar/env_default fields.
+	// ACCEPT: a pod body with a box + a plan, and one with the sidecar/env fields.
 	if err := judge("pod body", "{box: \"fedora\", plan: [{run: \"true\"}]}"); err != nil {
 		t.Errorf("a pod-shaped body must be ACCEPTED by #PodValue: %v", err)
 	}
-	if err := judge("pod sidecar body", "{sidecar: [{sidecar: {\"db\": {image: \"redis\"}}}], env_default: {A: 1}}"); err != nil {
-		t.Errorf("a pod body carrying sidecar/env_default must be ACCEPTED by #PodValue: %v", err)
+	if err := judge("pod sidecar body", "{sidecar: [{sidecar: {\"db\": {image: \"redis\"}}}], env: {A: {default: \"1\"}}}"); err != nil {
+		t.Errorf("a pod body carrying sidecar/env must be ACCEPTED by #PodValue: %v", err)
 	}
 	// ACCEPT: the contract's deploy arm — a `pod:` node whose body has the deploy shape.
 	if err := judge("deploy-shaped body", "{from: \"app\", image: \"app\"}"); err != nil {
 		t.Errorf("a deploy-shaped pod body must be ACCEPTED through #DeployValue: %v", err)
+	}
+	// REJECT: `env_default` is no field of #Pod — an env default is the `env:` entry's own
+	// `default`, and a default is written `default` only (D-DEF-1).
+	if err := judge("env_default body", "{box: \"fedora\", env_default: {A: \"1\"}}"); err == nil {
+		t.Error("#PodValue ACCEPTED env_default, which is no field of #Pod")
 	}
 	// REJECT: #Pod is CLOSED, so a typo'd field cannot slip through.
 	if err := judge("typo'd body", "{box: \"fedora\", bogus: 1}"); err == nil {
