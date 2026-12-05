@@ -16,7 +16,7 @@ func TestKubernetesAcceptsClusterFields(t *testing.T) {
 		ingress: {name: "traefik", issuer: "letsencrypt"}
 		kubevirt: {enabled: true, cdi: true, cdi_namespace: "cdi", emulation: false, volume_snapshot: "csi-snap", virtctl: "v1.4.0"}
 		default: placement: {
-			namespace: "demo", pull_policy: "IfNotPresent", pull_secret: ["lab-registry"], priority: "batch"
+			namespace: "demo", pull_policy: "if_missing", pull_secret: ["lab-registry"], priority: "batch"
 			node_selector: {os: "linux"}, toleration: [{key: "dedicated", operator: "Equal", value: "lab", effect: "NoSchedule"}]
 			storage: "fast-ssd", instancetype: "lab-medium", preference: "lab-pref"
 		}
@@ -25,6 +25,25 @@ func TestKubernetesAcceptsClusterFields(t *testing.T) {
 	}`
 	if err := bodyUnifies(t, "#Kubernetes", literal); err != nil {
 		t.Fatalf("a #KubernetesFields-shaped body was rejected: %v", err)
+	}
+}
+
+// TestClusterPlacementPullPolicyWords: a cluster default's placement pull_policy is the contract's
+// word (spec `_pullPolicy`, DESIGN D-NAME-2/3) — the snake_case words pass, and Kubernetes' own
+// policy name, which a generator writes as the word's native, is refused as a word.
+func TestClusterPlacementPullPolicyWords(t *testing.T) {
+	body := func(word string) string {
+		return `{box: "", default: placement: {pull_policy: "` + word + `"}}`
+	}
+	for _, w := range []string{"always", "if_missing", "never"} {
+		if err := bodyUnifies(t, "#Kubernetes", body(w)); err != nil {
+			t.Errorf("placement pull_policy %q rejected: %v", w, err)
+		}
+	}
+	for _, w := range []string{"IfNotPresent", "Always", "Never"} {
+		if bodyUnifies(t, "#Kubernetes", body(w)) == nil {
+			t.Errorf("placement pull_policy %q accepted: a cluster's own name is a native, never a word", w)
+		}
 	}
 }
 
