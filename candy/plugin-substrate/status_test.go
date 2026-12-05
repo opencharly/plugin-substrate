@@ -492,18 +492,19 @@ func TestCollectLocalStatus_DeployRecordUnionNoDoubleCount(t *testing.T) {
 	paths := redirectLocalLedger(t, true)
 	if err := kit.WriteDeployRecord(paths, &kit.DeployRecord{
 		DeployID: "deploy-X", Target: "vm:check-arch-vm",
-		Candy: []string{"base", "charly"}, AddCandy: []string{"sshkeys"},
+		Candy:      []string{"base", "charly"},
 		DeployedAt: "2026-05-29T08:00:00Z",
 	}); err != nil {
 		t.Fatalf("WriteDeployRecord: %v", err)
 	}
 	writeCandy(t, paths, &kit.CandyRecord{Candy: "extra-layer", DeployedBy: []string{"deploy-X"}, DeployedAt: "2026-05-29T09:00:00Z"})
+	writeCandy(t, paths, &kit.CandyRecord{Candy: "charly", DeployedBy: []string{"deploy-X"}, DeployedAt: "2026-05-29T08:30:00Z"})
 	rows := collectLocal(t)
 	if len(rows) != 1 {
 		t.Fatalf("got %d rows, want 1", len(rows))
 	}
 	r := rows[0]
-	if r.Container != "deploy-X" || r.Image != "local (4 candies)" {
+	if r.Container != "deploy-X" || r.Image != "local (3 candies)" {
 		t.Errorf("got %+v", r)
 	}
 	if r.Uptime != "deployed 2026-05-29 09:00 UTC" {
