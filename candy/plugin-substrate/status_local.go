@@ -93,9 +93,6 @@ func collectLocalStatus(_ context.Context, req spec.SubstrateStatusRequest) (spe
 		for _, ln := range rec.Candy {
 			a.candySet[ln] = true
 		}
-		for _, ln := range rec.AddCandy {
-			a.candySet[ln] = true
-		}
 		a.latest = newerTimestamp(a.latest, rec.DeployedAt)
 	}
 
