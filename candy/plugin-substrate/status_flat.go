@@ -7,7 +7,8 @@ package substratekind
 // statusCollect (status_collect.go, same package) instead of a host-only providerRegistry.resolve
 // + wire round-trip. Every other dependency was already sdk-portable, just not yet relocated:
 // kit.ExtractMetadata/kit.ResolveBoxName (sdk/kit/box_metadata.go + remote_ref.go, K4 #64),
-// spec.QuadletDir/QuadletExistsInstance/ServiceNameInstance/ResolveBoxEngineForDeploy
+// kit.QuadletDir/QuadletExistsInstance (sdk/kit) +
+// deploykit.ServiceNameInstance/ResolveBoxEngineForDeploy
 // (sdk/deploykit, K4 #64), and loaderkit.LoadHostDeployConfigViaExecutor (the one plugin-side
 // reader of the per-host local document). ListProvisionedSecretNames is a pure
 // exec.Command("podman","secret","ls",...) with zero host-private state — ported directly, no sdk
@@ -105,7 +106,7 @@ func newFlatCollector(ctx context.Context, rt *kit.ResolvedRuntime) *flatCollect
 	if dc, err := loadDeployConfig(ctx, nil); err == nil {
 		c.deploy = dc
 	}
-	if qdir, err := spec.QuadletDir(); err == nil {
+	if qdir, err := kit.QuadletDir(); err == nil {
 		c.quadlet = qdir
 	}
 	return c
@@ -417,7 +418,7 @@ func (c *flatCollector) resolveSystemdState(box, instance string) string {
 			return "stopped"
 		}
 	}
-	exists, _ := spec.QuadletExistsInstance(box, instance)
+	exists, _ := kit.QuadletExistsInstance(box, instance)
 	if exists {
 		return "enabled"
 	}
