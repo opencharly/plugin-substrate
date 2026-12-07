@@ -7,7 +7,7 @@ package substratekind
 // statusCollect (status_collect.go, same package) instead of a host-only providerRegistry.resolve
 // + wire round-trip. Every other dependency was already sdk-portable, just not yet relocated:
 // kit.ExtractMetadata/kit.ResolveBoxName (sdk/kit/box_metadata.go + remote_ref.go, K4 #64),
-// kit.QuadletDir/QuadletExistsInstance (moved from deploykit to kit/spec) +
+// kit.QuadletDir/QuadletExistsInstance (sdk/kit) +
 // deploykit.ServiceNameInstance/ResolveBoxEngineForDeploy
 // (sdk/deploykit, K4 #64), and loaderkit.LoadHostDeployConfigViaExecutor (the one plugin-side
 // reader of the per-host local document). ListProvisionedSecretNames is a pure
