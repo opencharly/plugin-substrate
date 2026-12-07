@@ -44,7 +44,6 @@ import (
 	"github.com/opencharly/spec/spec"
 )
 
-const calver = "2026.196.0600"
 
 //go:embed schema/*.cue
 var schemaFS embed.FS
@@ -172,7 +171,7 @@ func NewMeta() pb.PluginMetaServer {
 	}
 	caps = append(caps, sdk.ProvidedCapability{Class: "command", Word: "reap-orphans"})
 	caps = append(caps, sdk.ProvidedCapability{Class: "verb", Word: "status-fanout"})
-	return sdk.NewMeta(calver, caps,
+	return sdk.NewMeta(caps,
 		schemaFS)
 }
 
