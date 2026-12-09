@@ -1,9 +1,9 @@
 package substratekind
 
 // traits_host_test.go — the D-NEST-7 host row is DECLARED on each substrate kind's trait row
-// (spec#602's #DeployTraits.host), exactly as DESIGN.cue's rows say: an engine kind adds device
-// fuse+tun and isolation userns; a hypervisor kind adds device kvm+vhost_net; local adds none.
-// A consumer reads the stamped descent's trait, never a substrate word (D-LAW-8, D-GEN-5).
+// (#DeployTraits.host), exactly as DESIGN.cue's rows say: an engine kind adds device fuse+tun
+// and isolation userns; a hypervisor kind adds device kvm+vhost_net; local adds none. A
+// consumer reads the stamped descent's trait, never a substrate word (D-LAW-8, D-GEN-5).
 
 import (
 	"testing"
@@ -44,5 +44,4 @@ func TestSubstrateTraitsCarryTheNestedHostRow(t *testing.T) {
 	if row := substrateTraits["local"]; row != nil && row.Host != nil {
 		t.Errorf("local declares a host row, want none: %+v", row.Host)
 	}
-
 }

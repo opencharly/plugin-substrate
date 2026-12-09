@@ -69,8 +69,8 @@ var substrateWords = []string{"pod", "vm", "kubernetes", "local", "kubevirt", "k
 // The D-NEST-7 host rows, DESIGN.cue's `_#EngineHost`/`_#HypervisorHost`: a node written inside
 // a pod or vm adds its kind's row to the parent's need. A container-engine kind gives the parent
 // /dev/fuse and /dev/net/tun plus user-namespace sandboxes; a hypervisor kind gives it /dev/kvm
-// and /dev/vhost-net. The row rides the DECLARED trait (spec#602), so a consumer reads
-// node.Descent and never a substrate word (D-LAW-8, D-GEN-5).
+// and /dev/vhost-net. The row rides the kind's DECLARED trait (#DeployTraits.host), so a
+// consumer reads node.Descent and never a substrate word (D-LAW-8, D-GEN-5).
 var (
 	engineHost = &spec.Need{
 		Device: map[string]struct {
