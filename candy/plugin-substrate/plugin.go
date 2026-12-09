@@ -66,12 +66,31 @@ var substrateWords = []string{"pod", "vm", "kubernetes", "local", "kubevirt", "k
 // bracketed_lifecycle (deploy-cone cutover 1, item 1): its Start/Stop accept direct-mode CLI
 // opts AND need the Q1 resource-arbiter claim bracketed — vm manages its own venue lifecycle +
 // resource claim via `charly vm start`/`stop`, so it leaves this false.
+// The D-NEST-7 host rows, DESIGN.cue's `_#EngineHost`/`_#HypervisorHost`: a node written inside
+// a pod or vm adds its kind's row to the parent's need. A container-engine kind gives the parent
+// /dev/fuse and /dev/net/tun plus user-namespace sandboxes; a hypervisor kind gives it /dev/kvm
+// and /dev/vhost-net. The row rides the DECLARED trait (spec#602), so a consumer reads
+// node.Descent and never a substrate word (D-LAW-8, D-GEN-5).
+var (
+	engineHost = &spec.Need{
+		Device: map[string]struct {
+			Exclusive bool `yaml:"exclusive,omitempty" json:"exclusive"`
+		}{"fuse": {}, "tun": {}},
+		Isolation: map[string]struct{}{"userns": {}},
+	}
+	hypervisorHost = &spec.Need{
+		Device: map[string]struct {
+			Exclusive bool `yaml:"exclusive,omitempty" json:"exclusive"`
+		}{"kvm": {}, "vhost_net": {}},
+	}
+)
+
 var substrateTraits = map[string]*spec.DeployTraits{
-	"pod":        {Venue: "container", ImageBacked: true, ImageContext: true, BracketedLifecycle: true, BedTarget: true, Selectors: []string{selectorEngine, selectorRootful}},
-	"vm":         {Venue: "ssh", MachineVenue: true, ExclusiveVenue: true, BedTarget: true, SupportsEphemeral: true, SupportsFromSnapshot: true, Selectors: []string{selectorBackend}},
-	"kubevirt":   {Venue: "kubevirt", ImageBacked: true, BedTarget: true, SupportsEphemeral: true, SupportsFromSnapshot: true},
+	"pod":        {Venue: "container", ImageBacked: true, ImageContext: true, BracketedLifecycle: true, BedTarget: true, Selectors: []string{selectorEngine, selectorRootful}, Host: engineHost},
+	"vm":         {Venue: "ssh", MachineVenue: true, ExclusiveVenue: true, BedTarget: true, SupportsEphemeral: true, SupportsFromSnapshot: true, Selectors: []string{selectorBackend}, Host: hypervisorHost},
+	"kubevirt":   {Venue: "kubevirt", ImageBacked: true, BedTarget: true, SupportsEphemeral: true, SupportsFromSnapshot: true, Host: hypervisorHost},
 	"local":      {Venue: "shell", MachineVenue: true, BedTarget: true},
-	"kubernetes": {Venue: "shell", ImageContext: true, LeafOnly: true},
+	"kubernetes": {Venue: "shell", ImageContext: true, LeafOnly: true, Host: engineHost},
 	// kindcluster provisions node containers on the OPERATOR HOST engine at DEPLOY-ADD
 	// (the deploy:kindcluster provider runs `kind create cluster` + applies the workload
 	// itself) and manages NO charly-side container/VM lifecycle — so it is
@@ -82,7 +101,7 @@ var substrateTraits = map[string]*spec.DeployTraits{
 	// BedTarget: a disposable kindcluster bed runs a live cluster (the R10 beds).
 	// SupportsEphemeral: the cluster is create/delete-able per run, and the ephemeral
 	// TTL seam's reap-orphans liveness probe has a kindcluster arm.
-	"kindcluster": {Venue: "none", ImageContext: true, LeafOnly: true, BedTarget: true, SupportsEphemeral: true},
+	"kindcluster": {Venue: "none", ImageContext: true, LeafOnly: true, BedTarget: true, SupportsEphemeral: true, Host: engineHost},
 	// firecracker boots a microVM directly under KVM from a rootfs artefact + a kernel
 	// (opencharly/spec#227). It is reached over SSH, so it reuses the "ssh" venue — the
 	// venue enum has no firecracker member, and no second contract change is needed to say
@@ -97,7 +116,7 @@ var substrateTraits = map[string]*spec.DeployTraits{
 	// ImageBacked: the box IS an OCI image carrying the rootfs + kernel artefacts (WI-2/WI-3).
 	// BedTarget: a disposable bed boots a real microVM (WI-13). SupportsEphemeral: a microVM is
 	// create/destroy-able per run, which is what the ephemeral TTL seam expects.
-	"firecracker": {Venue: "ssh", ImageBacked: true, BedTarget: true, SupportsEphemeral: true},
+	"firecracker": {Venue: "ssh", ImageBacked: true, BedTarget: true, SupportsEphemeral: true, Host: hypervisorHost},
 }
 
 // substrateKindInputDefs is the per-word DECLARED `#<Word>Value` gate def — the contract
