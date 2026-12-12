@@ -5,7 +5,6 @@
 // (`plugin.go`: `InputDef: "#LocalValue"`), so the host resolves `#LocalValue` from that
 // DECLARATION and looks it up in the schema composed from the base and every served plugin
 // unit — no kernel change and no def-name knowledge in the host.
-// opencharly/spec#304 unit 4 moved it here.
 //
 // WHAT STAYS IN THE CONTRACT, and why: the shared defs this body uses — `#CandyRef`,
 // `#InstallOpts`, `#StrVal`, `#Step` — and the `#DeployValue` disjunct are all cited from
@@ -24,8 +23,7 @@
 // FILE ORDER IS LOAD-BEARING. spec/schemaconcat.ConcatSchema sorts a schema dir's files and
 // concatenates them, stripping only the package clause, and a CUE `import` must precede
 // every declaration. So the module's single import lives in the file that sorts FIRST:
-// `firecracker.cue`, which sorts before this file and every other, and CARRIES it since the
-// `kind: firecracker` body landed (opencharly/spec#304 unit 7). Renaming any file without
+// `firecracker.cue`, which sorts before this file and every other, and carries it. Renaming any file without
 // re-checking the order makes the served schema uncompilable at load time.
 
 // #Local validates ONE entry of the `local:` map (a target:local candy stack). CLOSED — the
