@@ -1,8 +1,8 @@
 plugin-substrate:
     candy:
         description: |-
-            The SUBSTRATE structural deploy KINDS — pod / vm / kubernetes / local / kubevirt / kindcluster / firecracker — relocated into
-            ONE candy (C2-substrate; formerly the shared built-in standaloneKind). Each substrate kind is
+            The SUBSTRATE structural deploy KINDS — pod / vm / kubernetes / local / kubevirt / kindcluster / firecracker — served by
+            ONE candy. Each substrate kind is
             BOTH a standalone TEMPLATE (a bare `vm:`/`pod:` block → the typed template map uf.Pod/uf.VM/…,
             the PRIMARY VM authoring form) AND a DEPLOY (from:/image: cross-ref or resource members →
             uf.Deploy). Its value is RICH + core-referencing (#Vm/#Deploy/#LibvirtDomain/…), so — unlike
@@ -11,15 +11,14 @@ plugin-substrate:
             loader (buildDeployNode / decodeNodeValue — the single decode source of truth), validates its
             value against the KEPT #<Kind>Value core def, and threads it in op.Env; this plugin's OpLoad
             ECHOES it and the host folds the echo into uf.Deploy (deploy) or the typed template map
-            (template — the C2-substrate TEMPLATE fold arm extending F5's deploy-only fold), byte-equivalent
-            to the former in-proc standaloneKind decode. COMPILED-IN (in the embedded compiled_plugins:),
+            (template — the TEMPLATE fold arm, beside the deploy fold). COMPILED-IN (in the embedded compiled_plugins:),
             like the tier-1 kinds and group, because these are core deploy primitives every box/submodule
-            must always resolve; also serves out-of-process via cmd/serve. P14a added the COLLECTOR
+            must always resolve; also serves out-of-process via cmd/serve. It also serves the COLLECTOR
             OpStatusCollect on the same kind-provider Invoke (dispatched by word pod/vm/kubernetes/local/kubevirt/kindcluster/firecracker):
             the cleanly-movable status collectors — pod live (snapshot + live mounts + tool probes) + local
-            (install-ledger) + the probes — relocated here from charly core, reached by the host's
+            (install-ledger) + the probes — reached by the host's
             `charly status` fan-out; the deploy-cone-coupled enrichment + the vm/kubernetes/kubevirt collectors
-            live here too (relocated from core in K5), as do the kindcluster and firecracker collectors
+            live here too , as do the kindcluster and firecracker collectors
             (later waves). kubevirt is the cluster-scheduled VM substrate (a KubeVirt VM on a
             cluster), declaring the ssh venue WITHOUT exclusive_venue + a deep OpValidate (the source-arm XOR + GPU resource XOR).
             It also serves `kind: volume`, a named store that deploys nothing: its body is the contract's
