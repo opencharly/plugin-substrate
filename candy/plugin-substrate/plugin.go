@@ -160,7 +160,7 @@ func CliMain(args []string) int {
 	return 0
 }
 
-// NewMeta advertises one STRUCTURAL substrate kind capability per substrate word (Class "kind",
+// NewMeta advertises `kind: volume` (volume.go) and one STRUCTURAL substrate kind capability per substrate word (Class "kind",
 // Structural:true) + this plugin's OWN CUE schema (schema/*.cue, served via sdk.NewMeta →
 // BuildCapabilities): there is NO schema-less plugin. EVERY served kind declares
 // InputDef:"#<Word>Value" — the host resolves the gate def from that DECLARATION and reads it
@@ -183,10 +183,11 @@ func CliMain(args []string) int {
 // InvokeProvider'ing it directly over the in-proc reverse channel), mirroring the existing
 // verb:libvirt/verb:credential/verb:arbiter internal-dispatch precedent.
 func NewMeta() pb.PluginMetaServer {
-	caps := make([]sdk.ProvidedCapability, 0, len(substrateWords)+2)
+	caps := make([]sdk.ProvidedCapability, 0, len(substrateWords)+3)
 	for _, w := range substrateWords {
 		caps = append(caps, sdk.ProvidedCapability{Class: "kind", Word: w, InputDef: substrateKindInputDefs[w], Structural: true, Validates: w == "vm" || w == "kubevirt", DeployTraits: substrateTraits[w]})
 	}
+	caps = append(caps, volumeCapability())
 	caps = append(caps, sdk.ProvidedCapability{Class: "command", Word: "reap-orphans"})
 	caps = append(caps, sdk.ProvidedCapability{Class: "verb", Word: "status-fanout"})
 	return sdk.NewMeta(caps,
@@ -225,6 +226,9 @@ func (provider) Invoke(ctx context.Context, req *pb.InvokeRequest) (*pb.InvokeRe
 		}
 		return &pb.InvokeReply{}, nil
 	case sdk.OpLoad:
+		if req.GetReserved() == volumeWord {
+			return volumeLoad(req)
+		}
 		return substrateLoad(req)
 	case sdk.OpValidate:
 		// F7/C8: the deep check ONLY the "vm" + "kubevirt" capabilities declare

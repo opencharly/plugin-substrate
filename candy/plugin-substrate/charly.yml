@@ -22,6 +22,8 @@ plugin-substrate:
             live here too (relocated from core in K5), as do the kindcluster and firecracker collectors
             (later waves). kubevirt is the cluster-scheduled VM substrate (a KubeVirt VM on a
             cluster), declaring the ssh venue WITHOUT exclusive_venue + a deep OpValidate (the source-arm XOR + GPU resource XOR).
+            It also serves `kind: volume`, a named store that deploys nothing: its body is the contract's
+            #VolumeFields, filed under PluginKinds["volume"] for the deployment that mounts it by name.
         plugin:
             source: github.com/opencharly/plugin-substrate/candy/plugin-substrate
             providers:
@@ -32,6 +34,7 @@ plugin-substrate:
                 - kind:kubevirt
                 - kind:kindcluster
                 - kind:firecracker
+                - kind:volume
         plan:
             - check: the substrate structural kind plugin ships a buildable Go module the host compiles in (default) or serves out-of-process; its pod/vm/kubernetes/local/kubevirt/kindcluster/firecracker structural decode (both the deploy fold to uf.Deploy and the standalone-template fold to uf.Pod/uf.VM/…) is exercised by every check bed / box composing a substrate node (check-substrate-* / check-kindcluster-* / box-fedora / box-cachyos / box-arch / box-debian). The OpStatusCollect surface — P14a's pod live + local + the probes, the K5 collectors (vm + kubernetes + kubevirt) and the later kindcluster + firecracker collectors — is exercised by the `charly status` parity beds (check-sidecar-pod status --json) + the relocated unit tests (collectPodLive golden, local ledger, probes, TestKindclusterDeployEntries/TestKindclusterSpecFor_ResolvesContext/TestKindclusterClusterName_Sanitized).
               id: substrate-kind-module-present
