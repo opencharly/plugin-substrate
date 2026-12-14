@@ -326,9 +326,9 @@ const probeEndMarker = "===PROBE_END:"
 // runs it via a single ExecBatched, splits the stdout by per-probe markers,
 // and dispatches each section to its probe's Parse. One subprocess per
 // container (was 7+).
-func runGuestProbes(ctx context.Context, e *enginekit.EngineClient, container string, probes []GuestProbe) []spec.ToolStatus {
+func runGuestProbes(ctx context.Context, e *enginekit.EngineClient, container string, probes []GuestProbe) ([]spec.ToolStatus, error) {
 	if len(probes) == 0 {
-		return nil
+		return nil, nil
 	}
 	// The probe script (the concatenated snippets) is the cache key — a change
 	// to any probe invalidates the cache. The results are the container's TOOL
@@ -344,11 +344,14 @@ func runGuestProbes(ctx context.Context, e *enginekit.EngineClient, container st
 		)
 	}
 	key := container + "|" + b.String()
-	store := probeCacheStore()
+	store, err := probeCacheStore()
+	if err != nil {
+		return nil, err
+	}
 	if e, ok := store.Get(key); ok && e.FreshTTL(probeCacheTTL) {
 		var cached []spec.ToolStatus
 		if e.Decode(&cached) {
-			return cached
+			return cached, nil
 		}
 	}
 	out, _ := e.ExecBatched(ctx, container, b.String())
@@ -357,9 +360,14 @@ func runGuestProbes(ctx context.Context, e *enginekit.EngineClient, container st
 	for i, p := range probes {
 		results[i] = p.Parse(sections[p.Name()])
 	}
-	raw, _ := json.Marshal(results)
-	_ = store.Put(key, cache.Entry{Payload: raw})
-	return results
+	raw, err := json.Marshal(results)
+	if err != nil {
+		return nil, fmt.Errorf("caching the guest probes of %s: %w", container, err)
+	}
+	if err := store.Put(key, cache.Entry{Payload: raw}); err != nil {
+		return nil, fmt.Errorf("caching the guest probes of %s: %w", container, err)
+	}
+	return results, nil
 }
 
 // probeCacheTTL is how long a cached guest-probe result is trusted. The tools
@@ -367,10 +375,9 @@ func runGuestProbes(ctx context.Context, e *enginekit.EngineClient, container st
 // status runs fast while still seeing a service crash within 30s.
 const probeCacheTTL = 30 * time.Second
 
-// probeCacheStore opens the guest-probe Store under the charly dir
-// (~/.config/charly/cache/probes/). An inert store (no config dir) makes every
-// lookup a miss without error.
-func probeCacheStore() *cache.Layout {
+// probeCacheStore opens the guest-probe Store
+// (probes/ under the cache root).
+func probeCacheStore() (*cache.Layout, error) {
 	return cache.OpenNamedLayout("probes")
 }
 
