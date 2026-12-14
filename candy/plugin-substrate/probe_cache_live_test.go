@@ -40,12 +40,18 @@ func TestRunGuestProbesLiveCacheRoundTrip(t *testing.T) {
 	e := enginekit.NewEngineClient(engineBin)
 	ctx := context.Background()
 
-	first := runGuestProbes(ctx, e, name, guestProbes)
+	first, err := runGuestProbes(ctx, e, name, guestProbes)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(first) != len(guestProbes) {
 		t.Fatalf("first run returned %d results, want %d", len(first), len(guestProbes))
 	}
 	// The first call WRITES the cache; a second call must be served from it.
-	second := runGuestProbes(ctx, e, name, guestProbes)
+	second, err := runGuestProbes(ctx, e, name, guestProbes)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(second) != len(first) {
 		t.Fatalf("second run returned %d results, want %d", len(second), len(first))
 	}

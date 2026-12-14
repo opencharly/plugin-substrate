@@ -12,6 +12,7 @@ package substratekind
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -64,6 +65,7 @@ func collectPodStatus(ctx context.Context, req spec.SubstrateStatusRequest) (spe
 
 	// Worker pool fan-out across containers.
 	results := make([]spec.DeploymentStatus, len(snapshots))
+	failures := make([]error, len(snapshots))
 	workers := max(runtime.NumCPU()*2, 4)
 	if workers > len(snapshots) {
 		workers = len(snapshots)
@@ -79,10 +81,13 @@ func collectPodStatus(ctx context.Context, req spec.SubstrateStatusRequest) (spe
 		go func(i int) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			results[i] = collectPodLive(ctx, &snapshots[i], req.RunMode, engine)
+			results[i], failures[i] = collectPodLive(ctx, &snapshots[i], req.RunMode, engine)
 		}(i)
 	}
 	wg.Wait()
+	if err := errors.Join(failures...); err != nil {
+		return spec.SubstrateStatusReply{}, err
+	}
 	return spec.SubstrateStatusReply{Rows: results}, nil
 }
 
@@ -116,7 +121,10 @@ func collectPodSingle(ctx context.Context, engine *enginekit.EngineClient, req s
 		snap.Box = req.Box
 		snap.Instance = req.Instance
 	}
-	cs := collectPodLive(ctx, snap, req.RunMode, engine)
+	cs, err := collectPodLive(ctx, snap, req.RunMode, engine)
+	if err != nil {
+		return spec.SubstrateStatusReply{}, err
+	}
 	return spec.SubstrateStatusReply{Single: cs}, nil
 }
 
@@ -124,7 +132,7 @@ func collectPodSingle(ctx context.Context, engine *enginekit.EngineClient, req s
 // and (for a running container) the tool probes. Pure over (snapshot, engine,
 // runMode) — NO deploy-config access. This is the relocated charly/Collector
 // .collectOneLive; the deploy enrichment (enrichOne) stays host-side.
-func collectPodLive(ctx context.Context, snap *enginekit.ContainerSnapshot, runMode string, engine *enginekit.EngineClient) spec.DeploymentStatus {
+func collectPodLive(ctx context.Context, snap *enginekit.ContainerSnapshot, runMode string, engine *enginekit.EngineClient) (spec.DeploymentStatus, error) {
 	cs := spec.DeploymentStatus{
 		Kind:      spec.SubstratePod,
 		Source:    "podman",
@@ -143,20 +151,25 @@ func collectPodLive(ctx context.Context, snap *enginekit.ContainerSnapshot, runM
 		cs.Volumes = formatLiveMounts(snap.Mounts)
 	}
 	if cs.Status != "running" {
-		return cs
+		return cs, nil
 	}
-	cs.Tools = runPodProbes(ctx, engine, snap)
-	return cs
+	tools, err := runPodProbes(ctx, engine, snap)
+	if err != nil {
+		return spec.DeploymentStatus{}, err
+	}
+	cs.Tools = tools
+	return cs, nil
 }
 
 // runPodProbes runs all host probes in parallel goroutines and ALL guest probes
 // in a single batched podman exec. Per-container subprocess count: ~1 (the
 // guest batch) plus N HTTP/TCP probes (host probes don't fork subprocesses).
-func runPodProbes(ctx context.Context, engine *enginekit.EngineClient, snap *enginekit.ContainerSnapshot) []spec.ToolStatus {
+func runPodProbes(ctx context.Context, engine *enginekit.EngineClient, snap *enginekit.ContainerSnapshot) ([]spec.ToolStatus, error) {
 	var (
 		wg       sync.WaitGroup
 		hostRes  = make([]spec.ToolStatus, len(hostProbes))
 		guestRes []spec.ToolStatus
+		guestErr error
 	)
 	for i, p := range hostProbes {
 		wg.Add(1)
@@ -166,9 +179,12 @@ func runPodProbes(ctx context.Context, engine *enginekit.EngineClient, snap *eng
 		}(i, p)
 	}
 	wg.Go(func() {
-		guestRes = runGuestProbes(ctx, engine, snap.Name, guestProbes)
+		guestRes, guestErr = runGuestProbes(ctx, engine, snap.Name, guestProbes)
 	})
 	wg.Wait()
+	if guestErr != nil {
+		return nil, guestErr
+	}
 
 	all := append([]spec.ToolStatus{}, hostRes...)
 	all = append(all, guestRes...)
@@ -179,7 +195,7 @@ func runPodProbes(ctx context.Context, engine *enginekit.EngineClient, snap *eng
 		}
 		out = append(out, t)
 	}
-	return out
+	return out, nil
 }
 
 // applyQuadletDescription fills snap.Image and snap.Instance from the

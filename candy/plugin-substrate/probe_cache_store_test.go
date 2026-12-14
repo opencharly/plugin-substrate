@@ -1,6 +1,7 @@
 package substratekind
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ func TestProbeCacheStoreNamedAndRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("CHARLY_CACHE_DIR", root)
 
-	store := probeCacheStore()
+	store := openProbeStore(t)
 	if want := root + "/probes"; store.Dir() != want {
 		t.Fatalf("probeCacheStore().Dir() = %q, want %q", store.Dir(), want)
 	}
@@ -52,12 +53,32 @@ func TestProbeCacheStoreNamedAndRoundTrip(t *testing.T) {
 // resolved-time freshness.
 func TestProbeCacheStoreTTLExpiry(t *testing.T) {
 	t.Setenv("CHARLY_CACHE_DIR", t.TempDir())
-	store := probeCacheStore()
+	store := openProbeStore(t)
 	raw, _ := json.Marshal([]spec.ToolStatus{{Name: "x"}})
 	if err := store.PutEntry("k", cache.Entry{Payload: raw, Resolved: time.Now().Add(-2 * probeCacheTTL)}); err != nil {
 		t.Fatal(err)
 	}
 	if e, ok := store.Get("k"); !ok || e.FreshTTL(probeCacheTTL) {
 		t.Fatal("an entry past the TTL must be stale")
+	}
+}
+
+func openProbeStore(t *testing.T) *cache.Layout {
+	t.Helper()
+	store, err := probeCacheStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
+
+// TestRunGuestProbesUnresolvableRoot: a cache root that cannot be resolved reaches
+// the caller instead of silently probing without a cache.
+func TestRunGuestProbesUnresolvableRoot(t *testing.T) {
+	for _, k := range []string{"HOME", "XDG_CACHE_HOME", "CHARLY_CACHE_HOME", "CHARLY_CACHE_DIR"} {
+		t.Setenv(k, "")
+	}
+	if _, err := runGuestProbes(context.Background(), nil, "x", guestProbes); err == nil {
+		t.Fatal("runGuestProbes: want the root's error")
 	}
 }

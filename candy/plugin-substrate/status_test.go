@@ -178,7 +178,10 @@ func TestCollectPodLiveGolden(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cs := collectPodLive(context.Background(), tc.snap, "quadlet", engine)
+			cs, err := collectPodLive(context.Background(), tc.snap, "quadlet", engine)
+			if err != nil {
+				t.Fatal(err)
+			}
 			var buf bytes.Buffer
 			enc := json.NewEncoder(&buf)
 			enc.SetIndent("", "  ")
@@ -207,7 +210,10 @@ func TestCollectPodLive_UsesBaseImageForLabels(t *testing.T) {
 		State: "running", NetworkMode: "charly",
 		Ports: []spec.PortMapping{{HostIP: "127.0.0.1", HostPort: 9240, CtrPort: 9222, Proto: "tcp"}},
 	}
-	cs := collectPodLive(context.Background(), snap, "quadlet", engine)
+	cs, err := collectPodLive(context.Background(), snap, "quadlet", engine)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if cs.Image != "selkies-desktop" || cs.Instance != "w" {
 		t.Errorf("image/instance not preserved: %q/%q", cs.Image, cs.Instance)
 	}
