@@ -55,7 +55,7 @@ func loadDeployConfig(ctx context.Context, ex *sdk.Executor) (*deploykit.DeployC
 // pod-scoped detail path (mirrors the former core status command's Collector.Single call);
 // otherwise it runs the full multi-substrate fan-out (collectFlat).
 func runStatusFanout(ctx context.Context, req spec.StatusSubstrateRequest) (spec.StatusSubstrateReply, error) {
-	// ONE resolved-project resolution for the whole fan-out: the kubernetes, kubevirt,
+	// ONE resolved-project resolution for the whole fan-out: the kubernetes,
 	// kindcluster and firecracker collectors all need the envelope, and resolving it per
 	// collector is what pushed the check-pod bed's status probe past its 2-minute ceiling
 	// under a concurrent roster.
@@ -113,12 +113,12 @@ func newFlatCollector(ctx context.Context, rt *kit.ResolvedRuntime) *flatCollect
 }
 
 // collectFlat collects status across every deployment substrate
-// (pod/vm/kubernetes/local/kubevirt/kindcluster/firecracker) — ALL
+// (pod/vm/kubernetes/local/kindcluster/firecracker) — ALL
 // words fan out via a DIRECT in-package call to statusCollect (status_collect.go, same package)
 // — no registry, no wire round-trip for this leg (the fan-out dissolved the former "registry
 // blocker": these words are the SAME substrateWords this provider already owns). Applies the
-// deploy-cone enrichment to the pod, vm and kubevirt rows (enrichOne / enrichVmRow /
-// enrichKubevirtRow); the other four — local, kubernetes, kindcluster, firecracker — are final,
+// deploy-cone enrichment to the pod and vm rows (enrichOne / enrichVmRow); the other four —
+// local, kubernetes, kindcluster, firecracker — are final,
 // because each collector's whole collection is deploy-tree-derived inside its own OpStatusCollect
 // handler. Sorted by (Kind, deployKey).
 func (c *flatCollector) collectFlat(ctx context.Context, includeAll bool) ([]spec.DeploymentStatus, flatCollectOpts, error) {
@@ -136,22 +136,17 @@ func (c *flatCollector) collectFlat(ctx context.Context, includeAll bool) ([]spe
 	for i := range vmRows {
 		c.enrichVmRow(&vmRows[i], opts)
 	}
-	kubevirtRows := c.collectWord(ctx, "kubevirt", opts)
-	for i := range kubevirtRows {
-		c.enrichKubevirtRow(&kubevirtRows[i], opts)
-	}
 	podRows := c.collectWord(ctx, "pod", opts)
 	for i := range podRows {
 		c.enrichOne(&podRows[i], c.rt.RunEngine)
 	}
 
-	results := make([]spec.DeploymentStatus, 0, len(localRows)+len(kubernetesRows)+len(kindclusterRows)+len(firecrackerRows)+len(vmRows)+len(kubevirtRows)+len(podRows))
+	results := make([]spec.DeploymentStatus, 0, len(localRows)+len(kubernetesRows)+len(kindclusterRows)+len(firecrackerRows)+len(vmRows)+len(podRows))
 	results = append(results, localRows...)
 	results = append(results, kubernetesRows...)
 	results = append(results, kindclusterRows...)
 	results = append(results, firecrackerRows...)
 	results = append(results, vmRows...)
-	results = append(results, kubevirtRows...)
 	results = append(results, podRows...)
 
 	sort.SliceStable(results, func(i, j int) bool {
@@ -323,8 +318,8 @@ func (c *flatCollector) enrichVmRow(cs *spec.DeploymentStatus, opts flatCollectO
 	cs.Ports = append(cs.Ports, vmSshRows(node.Publication)...)
 }
 
-// vmSshRows is a vm deployment's `ssh` publication as its port row (guest 22): the one row the vm
-// and kubevirt status rows both surface from the deployment's recorded state (D-PUB-3, D-PUB-4).
+// vmSshRows is a vm deployment's `ssh` publication as its port row (guest 22): the row the vm
+// status row surfaces from the deployment's recorded state (D-PUB-3, D-PUB-4).
 func vmSshRows(publication map[string]spec.PublicationRecord) []spec.PortMapping {
 	return publicationRows(map[string]spec.Endpoint{"ssh": kit.VmSshEndpoint}, publication)
 }
@@ -347,34 +342,6 @@ func endpointPortRows(endpoints map[string]spec.Endpoint) []spec.PortMapping {
 		out = append(out, spec.PortMapping{CtrPort: n, Proto: proto})
 	}
 	return out
-}
-
-// enrichKubevirtRow fills the cluster/venue detail from the matching kind:kubevirt
-// deploy entry's kubevirt_state (~/.config/charly/charly.yml) when one exists —
-// the kubevirt analogue of enrichVmRow. The deployment's `ssh` publication is surfaced as a
-// host->guest:22 port mapping (the managed virtctl port-forward the deploy SSHes
-// through). Absence is normal: the row still shows, just unenriched.
-//
-// Lookup goes through lookupDeploy (the bed-rolled key shapes too), and the
-// kubevirt entry is identified by its discriminator so a same-named pod deploy is
-// not matched.
-func (c *flatCollector) enrichKubevirtRow(cs *spec.DeploymentStatus, opts flatCollectOpts) {
-	if opts.Deploy == nil || opts.Deploy.Deploy == nil {
-		return
-	}
-	node, ok := c.lookupDeploy(cs.Image, cs.Instance, cs.Container)
-	if !ok {
-		return
-	}
-	if node.KubeVirtState == nil {
-		return
-	}
-	st := node.KubeVirtState
-	if st.Cluster != "" {
-		cs.Tunnel = st.Cluster
-	}
-	// The managed `virtctl port-forward`'s local side is the deployment's `ssh` publication.
-	cs.Ports = append(cs.Ports, vmSshRows(node.Publication)...)
 }
 
 // lookupDeploy resolves the charly.yml entry for one image+instance. Tries the canonical

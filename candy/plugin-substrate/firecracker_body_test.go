@@ -27,7 +27,6 @@ func unifyValid(t *testing.T, v cue.Value, def cue.Value, body string) error {
 
 	// compile in the DEF'S OWN context: a cue.Value is only valid inside the context that built
 	// it, and a fresh cuecontext.New() here would silently produce an empty-disjunction error
-	// (the lesson the kubevirt tests paid for).
 	return def.Unify(v.Context().CompileString(body)).Validate(cue.Concrete(true))
 }
 

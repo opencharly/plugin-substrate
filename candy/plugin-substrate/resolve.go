@@ -1,7 +1,7 @@
 package substratekind
 
 // resolve.go — candy/plugin-substrate's OpResolve leg: project an authored TEMPLATE of
-// ANY substrate word (local/pod/kubernetes/kindcluster/kubevirt/vm/firecracker — the
+// ANY substrate word (local/pod/kubernetes/kindcluster/vm/firecracker — the
 // substrateWords list) into a Resolved* envelope the kernel consumes without a Go type
 // for the authored body.
 //
@@ -56,14 +56,6 @@ func resolveSubstrateTemplate(in spec.SubstrateTemplateResolveRequest) ([]byte, 
 		reply := spec.KindclusterResolveReply{Resolved: &spec.ResolvedKindcluster{Raw: in.Kindcluster.Kindcluster}}
 		if err := json.Unmarshal(in.Kindcluster.Kindcluster, reply.Resolved); err != nil {
 			return nil, fmt.Errorf("kindcluster resolve: decode: %w", err)
-		}
-		return json.Marshal(reply)
-	case in.KubeVirt != nil:
-		// The authored body lives in this plugin's CUE module (schema/kubevirt.cue), so the
-		// projection decodes straight into the contract envelope.
-		reply := spec.KubeVirtResolveReply{Resolved: &spec.ResolvedKubeVirt{Raw: in.KubeVirt.KubeVirt}}
-		if err := json.Unmarshal(in.KubeVirt.KubeVirt, reply.Resolved); err != nil {
-			return nil, fmt.Errorf("kubevirt resolve: decode: %w", err)
 		}
 		return json.Marshal(reply)
 	case in.Vm != nil:

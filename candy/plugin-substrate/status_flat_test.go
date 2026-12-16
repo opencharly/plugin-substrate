@@ -192,7 +192,7 @@ func TestEndpointPortRows(t *testing.T) {
 	}
 }
 
-// TestVmSshRows pins the vm / kubevirt ssh row: the recorded `ssh` publication on guest 22; no
+// TestVmSshRows pins the vm ssh row: the recorded `ssh` publication on guest 22; no
 // row without one, and a publication of another endpoint is not an ssh row.
 func TestVmSshRows(t *testing.T) {
 	rows := vmSshRows(map[string]spec.PublicationRecord{

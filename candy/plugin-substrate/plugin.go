@@ -1,5 +1,5 @@
 // Package substratekind is the importable form of charly's SUBSTRATE structural KINDs —
-// pod / vm / kubernetes / local / kubevirt / kindcluster / firecracker — relocated out of charly's module (C2-substrate; formerly
+// pod / vm / kubernetes / local / kindcluster / firecracker — relocated out of charly's module (C2-substrate; formerly
 // the shared built-in standaloneKind in charly/plugin_substrate.go). ONE provider serves all
 // these words; Describe advertises each with Structural:true.
 //
@@ -48,8 +48,8 @@ import (
 var schemaFS embed.FS
 
 // substrateWords is the ONE list of words this provider serves —
-// pod/vm/kubernetes/local/kubevirt/kindcluster/firecracker.
-var substrateWords = []string{"pod", "vm", "kubernetes", "local", "kubevirt", "kindcluster", "firecracker"}
+// pod/vm/kubernetes/local/kindcluster/firecracker.
+var substrateWords = []string{"pod", "vm", "kubernetes", "local", "kindcluster", "firecracker"}
 
 // substrateTraits is the per-word DECLARED #DeployTraits (P9) — the SINGLE source the kernel
 // consults for each substrate's deploy behaviour. kit.StampDescent stamps these onto every
@@ -57,9 +57,7 @@ var substrateWords = []string{"pod", "vm", "kubernetes", "local", "kubevirt", "k
 // every consult site reads the behaviour off node.Descent BY TRAIT — never by switching on the
 // kind word. Canonical table (Appendix B): pod=container+image_backed+image_context
 // +selectors[engine,rootful]; vm=ssh+machine_venue+exclusive_venue+selectors[backend];
-// kubevirt=ssh+image_backed (a cluster-scheduled VM: the
-// ssh venue WITHOUT exclusive_venue, since it holds no host-resource lease — the host arbiter is
-// skipped); local=shell+machine_venue; kubernetes=shell+image_context+
+// local=shell+machine_venue; kubernetes=shell+image_context+
 // leaf_only; kindcluster=external-in-place (venue none);
 // firecracker=ssh+image_backed (no exclusive_venue — see its row's note below);
 // a zero-value word = external-in-place. pod additionally declares
@@ -88,7 +86,6 @@ var (
 var substrateTraits = map[string]*spec.DeployTraits{
 	"pod":        {Venue: "container", ImageBacked: true, ImageContext: true, BracketedLifecycle: true, BedTarget: true, Selectors: []string{selectorEngine, selectorRootful}, Host: engineHost},
 	"vm":         {Venue: "ssh", MachineVenue: true, ExclusiveVenue: true, BedTarget: true, SupportsEphemeral: true, SupportsFromSnapshot: true, Selectors: []string{selectorBackend}, Host: hypervisorHost},
-	"kubevirt":   {Venue: "kubevirt", ImageBacked: true, BedTarget: true, SupportsEphemeral: true, SupportsFromSnapshot: true, Host: hypervisorHost},
 	"local":      {Venue: "shell", MachineVenue: true, BedTarget: true},
 	"kubernetes": {Venue: "shell", ImageContext: true, LeafOnly: true, Host: engineHost},
 	// kindcluster provisions node containers on the OPERATOR HOST engine at DEPLOY-ADD
@@ -109,8 +106,7 @@ var substrateTraits = map[string]*spec.DeployTraits{
 	//
 	// NO ExclusiveVenue, and that is the load-bearing part: IsVmVenue is ssh AND
 	// exclusive_venue, so declaring an exclusive venue would make the kernel MISROUTE this
-	// deploy into `charly vm build`/`charly vm create` — the bug fe624e5 fixed for kubevirt,
-	// which is why kubevirt's row carries the ssh venue without it. A microVM holds no
+	// deploy into `charly vm build`/`charly vm create`. A microVM holds no
 	// host-global libvirt domain and no arbiter lease, so it must not claim one.
 	//
 	// ImageBacked: the box IS an OCI image carrying the rootfs + kernel artefacts (WI-2/WI-3).
@@ -130,7 +126,7 @@ var substrateTraits = map[string]*spec.DeployTraits{
 //
 // Every served word has a row here, because every body has moved into this plugin's CUE module:
 // "pod" first (opencharly/spec#304 unit 3, body in schema/pod.cue), "local" second (unit 4),
-// "kubernetes" + "kindcluster" third (unit 5), then kubevirt (unit 6), firecracker (unit 7)
+// "kubernetes" + "kindcluster" third (unit 5), then firecracker (unit 7)
 // and vm (unit 8). A word whose body moved adds exactly its own row here. The table is keyed by
 // the SAME word list as substrateTraits, so a word cannot declare a def without also declaring
 // its traits — and TestEveryServedWordDeclaresItsGateDef pins that every served word has one.
@@ -139,7 +135,6 @@ var substrateKindInputDefs = map[string]string{
 	"local":       "#LocalValue",
 	"kubernetes":  "#KubernetesValue",
 	"kindcluster": "#KindclusterValue",
-	"kubevirt":    "#KubevirtValue",
 	"firecracker": "#FirecrackerValue",
 	"vm":          "#VmValue",
 }
@@ -167,15 +162,14 @@ func CliMain(args []string) int {
 // from the COMPOSED unit (schema/<word>.cue) instead of the base's spec.KindValueDefs
 // compatibility fallback. "pod" and "local" were the first two bodies to move here
 // (opencharly/spec#304 units 3 and 4) and units 5-8 followed with kubernetes + kindcluster,
-// kubevirt, firecracker and vm. That declaration is what lets the base drop the defs; the
+// firecracker and vm. That declaration is what lets the base drop the defs; the
 // ROUTING is unchanged either way, because each word still declares DeployTraits and therefore
 // still folds through foldSubstrateKind. The rich substrate VALUE is validated HOST-SIDE
 // against the #<Kind>Value def (runPluginKind → foldSubstrateKind → validateKindValueCUE), NOT
 // by this served schema. #SubstrateProvider documents the provider's
-// declaration surface and satisfies the uniform non-empty-schema contract. "vm" and "kubevirt"
-// declare Validates:true (F7/C8) — "vm"'s deep OpValidate check (validate_vm.go) closes the one
-// proven gap the host's closedness-only value gate cannot express (PCI-hostdev field
-// concreteness), and "kubevirt"'s (validate_kubevirt.go) enforces the cross-rules CUE cannot;
+// declaration surface and satisfies the uniform non-empty-schema contract. "vm" declares
+// Validates:true (F7/C8) — its deep OpValidate check (validate_vm.go) closes the one proven gap
+// the host's closedness-only value gate cannot express (PCI-hostdev field concreteness);
 // pod/kubernetes/local/kindcluster/firecracker declare no deep check and pay no extra
 // OpValidate round-trip. Also
 // advertises command:reap-orphans and verb:status-fanout (K6) — an INTERNAL-ONLY verb (never
@@ -185,7 +179,7 @@ func CliMain(args []string) int {
 func NewMeta() pb.PluginMetaServer {
 	caps := make([]sdk.ProvidedCapability, 0, len(substrateWords)+3)
 	for _, w := range substrateWords {
-		caps = append(caps, sdk.ProvidedCapability{Class: "kind", Word: w, InputDef: substrateKindInputDefs[w], Structural: true, Validates: w == "vm" || w == "kubevirt", DeployTraits: substrateTraits[w]})
+		caps = append(caps, sdk.ProvidedCapability{Class: "kind", Word: w, InputDef: substrateKindInputDefs[w], Structural: true, Validates: w == "vm", DeployTraits: substrateTraits[w]})
 	}
 	caps = append(caps, volumeCapability())
 	caps = append(caps, sdk.ProvidedCapability{Class: "command", Word: "reap-orphans"})
@@ -231,7 +225,7 @@ func (provider) Invoke(ctx context.Context, req *pb.InvokeRequest) (*pb.InvokeRe
 		}
 		return substrateLoad(req)
 	case sdk.OpValidate:
-		// F7/C8: the deep check ONLY the "vm" + "kubevirt" capabilities declare
+		// F7/C8: the deep check ONLY the "vm" capability declares
 		// (Validates:true, NewMeta) — the host dispatches this kind-blindly, so a
 		// defensive check here (never a host-side branch) confirms the word matches
 		// what this file actually implements.
@@ -246,18 +240,8 @@ func (provider) Invoke(ctx context.Context, req *pb.InvokeRequest) (*pb.InvokeRe
 				return nil, fmt.Errorf("plugin-substrate: marshal diagnostics: %w", merr)
 			}
 			return &pb.InvokeReply{ResultJson: out}, nil
-		case "kubevirt":
-			diags, verr := validateKubevirtDeep(req.GetParamsJson())
-			if verr != nil {
-				return nil, verr
-			}
-			out, merr := json.Marshal(diags)
-			if merr != nil {
-				return nil, fmt.Errorf("plugin-substrate: marshal diagnostics: %w", merr)
-			}
-			return &pb.InvokeReply{ResultJson: out}, nil
 		default:
-			return nil, fmt.Errorf("plugin-substrate: OpValidate unsupported for word %q (only %q + %q declare Validates)", req.GetReserved(), "vm", "kubevirt")
+			return nil, fmt.Errorf("plugin-substrate: OpValidate unsupported for word %q (only %q declares Validates)", req.GetReserved(), "vm")
 		}
 	case sdk.OpResolve:
 		// The substrate-template de-type (Cutover I): project an opaque local: TEMPLATE body
@@ -275,8 +259,8 @@ func (provider) Invoke(ctx context.Context, req *pb.InvokeRequest) (*pb.InvokeRe
 		return &pb.InvokeReply{ResultJson: out}, nil
 	case sdk.OpStatusCollect:
 		// P14a + K5 + later waves: the substrate COLLECTOR OpStatus. The host's status fan-out reaches
-		// the collectors (pod live + local + vm + kubernetes + kubevirt + kindcluster +
-		// firecracker) here, by word (pod/vm/kubernetes/local/kubevirt/kindcluster/firecracker).
+		// the collectors (pod live + local + vm + kubernetes + kindcluster +
+		// firecracker) here, by word (pod/vm/kubernetes/local/kindcluster/firecracker).
 		res, err := statusCollect(ctx, req.GetReserved(), req.GetParamsJson())
 		if err != nil {
 			return nil, err

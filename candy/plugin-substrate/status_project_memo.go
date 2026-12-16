@@ -2,7 +2,7 @@ package substratekind
 
 // status_project_memo.go — ONE resolved-project resolution per status fan-out.
 //
-// collectFlat reaches seven substrate words, and FOUR of them (kubernetes, kubevirt,
+// collectFlat reaches six substrate words, and THREE of them (kubernetes,
 // kindcluster, firecracker) need the resolved-project envelope to enumerate their deploy
 // nodes. Each was calling fetchResolvedProject independently, so a single `charly status`
 // paid for the full LoadUnified -> Walk -> Materialize pass once per collector — measured at

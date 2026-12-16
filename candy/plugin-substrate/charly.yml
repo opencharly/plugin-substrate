@@ -1,7 +1,7 @@
 plugin-substrate:
     candy:
         description: |-
-            The SUBSTRATE structural deploy KINDS — pod / vm / kubernetes / local / kubevirt /
+            The SUBSTRATE structural deploy KINDS — pod / vm / kubernetes / local /
             kindcluster / firecracker — served by ONE candy. Each substrate kind is BOTH a
             standalone TEMPLATE (a bare `vm:`/`pod:` block → the typed template map uf.Pod/uf.VM/…,
             the PRIMARY VM authoring form) AND a DEPLOY (from:/image: cross-ref or resource members
@@ -16,13 +16,10 @@ plugin-substrate:
             and group, because these are core deploy primitives every box/submodule must always
             resolve; also serves out-of-process via cmd/serve. It also serves the COLLECTOR
             OpStatusCollect on the same kind-provider Invoke (dispatched by word
-            pod/vm/kubernetes/local/kubevirt/kindcluster/firecracker): the status collectors — pod
+            pod/vm/kubernetes/local/kindcluster/firecracker): the status collectors — pod
             live (snapshot + live mounts + tool probes) + local (install-ledger) + the probes —
             reached by the host's `charly status` fan-out, together with the deploy-cone-coupled
-            enrichment and the vm, kubernetes, kubevirt, kindcluster and firecracker collectors.
-            kubevirt is the cluster-scheduled VM substrate (a KubeVirt VM on a cluster), declaring
-            the ssh venue WITHOUT exclusive_venue + a deep OpValidate (the source-arm XOR + GPU
-            resource XOR). It also serves `kind: volume`, a named store that deploys nothing: its
+            enrichment and the vm, kubernetes, kindcluster and firecracker collectors. It also serves `kind: volume`, a named store that deploys nothing: its
             body is the contract's #VolumeFields, filed under PluginKinds["volume"] for the
             deployment that mounts it by name.
         plugin:
@@ -32,12 +29,11 @@ plugin-substrate:
                 - kind:vm
                 - kind:kubernetes
                 - kind:local
-                - kind:kubevirt
                 - kind:kindcluster
                 - kind:firecracker
                 - kind:volume
         plan:
-            - check: the substrate structural kind plugin ships a buildable Go module the host compiles in (default) or serves out-of-process; its pod/vm/kubernetes/local/kubevirt/kindcluster/firecracker structural decode (both the deploy fold to uf.Deploy and the standalone-template fold to uf.Pod/uf.VM/…) is exercised by every check bed / box composing a substrate node (check-substrate-* / check-kindcluster-* / box-fedora / box-cachyos / box-arch / box-debian). The OpStatusCollect surface — P14a's pod live + local + the probes, the K5 collectors (vm + kubernetes + kubevirt) and the later kindcluster + firecracker collectors — is exercised by the `charly status` parity beds (check-sidecar-pod status --json) + the relocated unit tests (collectPodLive golden, local ledger, probes, TestKindclusterDeployEntries/TestKindclusterSpecFor_ResolvesContext/TestKindclusterClusterName_Sanitized).
+            - check: the substrate structural kind plugin ships a buildable Go module the host compiles in (default) or serves out-of-process; its pod/vm/kubernetes/local/kindcluster/firecracker structural decode (both the deploy fold to uf.Deploy and the standalone-template fold to uf.Pod/uf.VM/…) is exercised by every check bed / box composing a substrate node (check-substrate-* / check-kindcluster-* / box-fedora / box-cachyos / box-arch / box-debian). The OpStatusCollect surface — P14a's pod live + local + the probes, the K5 collectors (vm + kubernetes) and the later kindcluster + firecracker collectors — is exercised by the `charly status` parity beds (check-sidecar-pod status --json) + the relocated unit tests (collectPodLive golden, local ledger, probes, TestKindclusterDeployEntries/TestKindclusterSpecFor_ResolvesContext/TestKindclusterClusterName_Sanitized).
               id: substrate-kind-module-present
               context:
                 - build
