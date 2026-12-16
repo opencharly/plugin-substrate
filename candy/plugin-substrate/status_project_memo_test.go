@@ -10,7 +10,7 @@ import (
 
 // TestFanoutMemoResolvesOnce pins the property the check-pod bed failure paid for: within one
 // status fan-out the resolved-project envelope is resolved EXACTLY once, however many
-// collectors ask for it. Without the memo each of the kubernetes, kubevirt, kindcluster and
+// collectors ask for it. Without the memo each of the kubernetes, kindcluster and
 // firecracker collectors resolves it independently and the test reds.
 func TestFanoutMemoResolvesOnce(t *testing.T) {
 	ctx := withResolvedProjectMemo(context.Background())

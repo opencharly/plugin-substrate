@@ -26,7 +26,7 @@ func TestDescribeCarriesTheDeployTraitsHostRow(t *testing.T) {
 			continue
 		}
 		switch c.GetWord() {
-		case "vm", "kubevirt", "firecracker":
+		case "vm", "firecracker":
 			seen[c.GetWord()] = true
 			dt := c.GetDeployTraits()
 			if dt == nil || len(dt.GetHostJson()) == 0 {
@@ -59,7 +59,7 @@ func TestDescribeCarriesTheDeployTraitsHostRow(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"vm", "kubevirt", "firecracker", "pod", "kubernetes", "kindcluster", "local"} {
+	for _, want := range []string{"vm", "firecracker", "pod", "kubernetes", "kindcluster", "local"} {
 		if !seen[want] {
 			t.Errorf("Describe served no class:kind capability for %q", want)
 		}

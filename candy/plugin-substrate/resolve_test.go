@@ -75,31 +75,6 @@ func TestResolveKindcluster_FieldCopy(t *testing.T) {
 	}
 }
 
-// TestResolveKubeVirt_FieldCopy covers the kubevirt substrate value: OpResolve
-// projects the authored kubevirt body → ResolvedKubeVirt (cluster/context/namespace + Raw). Without
-// this arm the kind:kubevirt template cannot be de-typed for the deploy consumer.
-func TestResolveKubeVirt_FieldCopy(t *testing.T) {
-	// The arm consumes OPAQUE bytes, so the body is the wire JSON the authored template marshals to.
-	body := []byte(`{"cluster":"prod","kube_context":"ctx","namespace":"vms"}`)
-	out, err := resolveSubstrateTemplate(spec.SubstrateTemplateResolveRequest{
-		KubeVirt: &spec.KubeVirtResolveInput{KubeVirt: body},
-	})
-	if err != nil {
-		t.Fatalf("resolveSubstrateTemplate(kubevirt): %v", err)
-	}
-	var reply spec.KubeVirtResolveReply
-	if err := json.Unmarshal(out, &reply); err != nil {
-		t.Fatal(err)
-	}
-	r := reply.Resolved
-	if r == nil || r.Cluster != "prod" || r.KubeContext != "ctx" || r.Namespace != "vms" {
-		t.Fatalf("kubevirt field copy failed: %+v", r)
-	}
-	if string(r.Raw) != string(body) {
-		t.Errorf("Raw not preserved through resolve")
-	}
-}
-
 // TestResolvePod_Projection covers the pod substrate value: OpResolve projects an
 // authored `pod:` template body straight into the CONTRACT's #ResolvedPod envelope
 // (box/sidecar/secret/env/plan + Raw preserved).
@@ -222,35 +197,6 @@ func TestResolveKindcluster_Projection(t *testing.T) {
 	}
 	if r.KubeconfigContext != "kind-prod" {
 		t.Errorf("KubeconfigContext = %q, want %q", r.KubeconfigContext, "kind-prod")
-	}
-	if string(r.Raw) != string(body) {
-		t.Errorf("Raw not preserved through resolve")
-	}
-}
-
-// TestResolveKubeVirt_Projection pins the kubevirt arm. The authored kubevirt body lives in
-// this plugin's CUE module, so the arm decodes the authored bytes straight into the
-// contract's resolved envelope.
-// The FIELD is the point: the direct decode must arrive at the authored cluster, kube context
-// and namespace (the envelope's json tags are the authored keys) with Raw verbatim.
-func TestResolveKubeVirt_Projection(t *testing.T) {
-	body := []byte(`{"cluster":"prod-cluster","kube_context":"ctx-1","namespace":"vms","memory":"4Gi"}`)
-	out, err := resolveSubstrateTemplate(spec.SubstrateTemplateResolveRequest{
-		KubeVirt: &spec.KubeVirtResolveInput{KubeVirt: body},
-	})
-	if err != nil {
-		t.Fatalf("resolveSubstrateTemplate(kubevirt): %v", err)
-	}
-	var reply spec.KubeVirtResolveReply
-	if err := json.Unmarshal(out, &reply); err != nil {
-		t.Fatal(err)
-	}
-	r := reply.Resolved
-	if r == nil {
-		t.Fatal("kubevirt resolve produced no envelope")
-	}
-	if r.Cluster != "prod-cluster" || r.KubeContext != "ctx-1" || r.Namespace != "vms" {
-		t.Errorf("projection lost the authored fields: cluster=%q context=%q ns=%q", r.Cluster, r.KubeContext, r.Namespace)
 	}
 	if string(r.Raw) != string(body) {
 		t.Errorf("Raw not preserved through resolve")

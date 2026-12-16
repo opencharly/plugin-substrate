@@ -27,7 +27,7 @@ func TestSubstrateTraitsCarryTheNestedHostRow(t *testing.T) {
 			t.Errorf("%s: an ENGINE kind declares a hypervisor device: %+v", kind, row.Host.Device)
 		}
 	}
-	for _, kind := range []string{"vm", "kubevirt", "firecracker"} {
+	for _, kind := range []string{"vm", "firecracker"} {
 		row := substrateTraits[kind]
 		if row == nil || row.Host == nil {
 			t.Fatalf("%s: no host row declared: %+v", kind, row)

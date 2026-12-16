@@ -15,7 +15,7 @@ import (
 // TestFirecrackerTraits asserts the two halves of the load-bearing decision: the venue is "ssh"
 // (the contract's venue enum has no firecracker member, and a microVM really is reached over SSH),
 // and NO exclusive venue is claimed — IsVmVenue is ssh AND exclusive_venue, so claiming one would
-// misroute the deploy into `charly vm build`/`charly vm create`, the bug fe624e5 fixed for kubevirt.
+// misroute the deploy into `charly vm build`/`charly vm create`.
 // Flip either and this gate fails.
 func TestFirecrackerTraits(t *testing.T) {
 	tr, ok := substrateTraits["firecracker"]
