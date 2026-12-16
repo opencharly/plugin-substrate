@@ -117,8 +117,8 @@ func newFlatCollector(ctx context.Context, rt *kit.ResolvedRuntime) *flatCollect
 // words fan out via a DIRECT in-package call to statusCollect (status_collect.go, same package)
 // — no registry, no wire round-trip for this leg (the fan-out dissolved the former "registry
 // blocker": these words are the SAME substrateWords this provider already owns). Applies the
-// deploy-cone enrichment to the pod and vm rows (enrichOne / enrichVmRow),
-// enrichKubevirtRow); the other four — local, kubernetes, kindcluster, firecracker — are final,
+// deploy-cone enrichment to the pod and vm rows (enrichOne / enrichVmRow); the other four —
+// local, kubernetes, kindcluster, firecracker — are final,
 // because each collector's whole collection is deploy-tree-derived inside its own OpStatusCollect
 // handler. Sorted by (Kind, deployKey).
 func (c *flatCollector) collectFlat(ctx context.Context, includeAll bool) ([]spec.DeploymentStatus, flatCollectOpts, error) {
@@ -318,8 +318,8 @@ func (c *flatCollector) enrichVmRow(cs *spec.DeploymentStatus, opts flatCollectO
 	cs.Ports = append(cs.Ports, vmSshRows(node.Publication)...)
 }
 
-// vmSshRows is a vm deployment's `ssh` publication as its port row (guest 22): the one row the vm
-// and vm status rows surface from the deployment's recorded state (D-PUB-3, D-PUB-4).
+// vmSshRows is a vm deployment's `ssh` publication as its port row (guest 22): the row the vm
+// status row surfaces from the deployment's recorded state (D-PUB-3, D-PUB-4).
 func vmSshRows(publication map[string]spec.PublicationRecord) []spec.PortMapping {
 	return publicationRows(map[string]spec.Endpoint{"ssh": kit.VmSshEndpoint}, publication)
 }
