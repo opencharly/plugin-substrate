@@ -51,10 +51,9 @@ func TestEveryServedWordDeclaresItsGateDef(t *testing.T) {
 
 // TestSubstrateTraits_VenueTable pins the DECLARED venue for every substrate word — the
 // single source the kernel stamps onto node.Descent (kit.StampDescent) and every
-// venue-consult site reads. The vm row in particular must carry the "ssh" venue: its
-// lifecycle is managed by 
-// out-of-process plugin owns, so a bare `Venue == "ssh"` test in a consumer must name the
-// host-libvirt vm and nothing else (R1 — the venue≠substrate defect).
+// venue-consult site reads. The vm row in particular must carry the "ssh" venue — the
+// host-libvirt lifecycle this plugin owns — so a bare `Venue == "ssh"` test in a consumer
+// must name the host-libvirt vm and nothing else (R1 — the venue≠substrate defect).
 func TestSubstrateTraits_VenueTable(t *testing.T) {
 	want := map[string]string{
 		"pod":         "container",
